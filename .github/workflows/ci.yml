@@ -42,7 +42,7 @@ jobs:
       # only, so it fails with "a terminal is required to read the password". The libs
       # are already baked into the image, along with a version-matched Chromium at
       # PLAYWRIGHT_BROWSERS_PATH, so a plain install just finds it. Same override
-      # CognitiveSystems, Uploadarr and ModelDeck already use.
+      # CognitiveSystems and Uploadarr already use.
       e2e-playwright-install-cmd: 'python -m playwright install chromium'
     secrets:
       ci-bot-app-id: ${{ secrets.CI_BOT_APP_ID }}
