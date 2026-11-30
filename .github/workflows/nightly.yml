@@ -25,6 +25,7 @@ jobs:
       runner-labels: '["linux","x64","k3s","ubuntu-latest"]'
       image-name: automationnexus/mediarefinery
       platforms: linux/amd64
+      build-cache: registry
       force_run: ${{ inputs.force_run || false }}
       has-frontend: true
       spa-artifact-path: 'src/mediarefinery/web/'
