@@ -20,6 +20,9 @@ jobs:
       branch-model: main-dev
       main-source-allow-glob: 'sync/publish-main-*'
       runner-labels: '["linux","x64","k3s","ubuntu-latest"]'
+      # Heavy jobs (test, frontend, e2e, integration) go to the 8 vCPU / 14 GiB
+      # home pool; light jobs stay on the warm cloud pool above.
+      heavy-runner-labels: '["linux","x64","k3s","gh-runner-home"]'
       python-version: "3.11"
       node-version: "24"
       has-frontend: true
