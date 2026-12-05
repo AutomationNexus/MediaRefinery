@@ -36,4 +36,3 @@ jobs:
       tag_name: ${{ inputs.tag_name || '' }}
       has-frontend: true
       spa-artifact-path: 'src/mediarefinery/web/'
-      has-validation: false

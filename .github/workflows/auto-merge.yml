@@ -1,14 +1,33 @@
+name: Auto-merge
+
+# Event-driven: the shared workflow is single-shot (evaluate once, then merge,
+# fail, or exit quietly). pull_request_target covers the post-event state and a
+# resumed PR; workflow_run re-invokes it the moment CI/Semgrep finish, so
+# nothing polls and no runner is held while checks are still pending.
 on:
   pull_request_target:
     types: [opened, reopened, synchronize, ready_for_review]
     branches: [dev, main]
+  workflow_run:
+    # Workflow *names*: an unnamed ci.yml reports its path, a `name:`d file
+    # reports the name. Both forms are listed so this keeps working whichever
+    # way the CI file is named. Add any new required PR check's workflow here.
+    workflows: ["CI", "Semgrep", ".github/workflows/ci.yml"]
+    types: [completed]
 
 permissions:
   contents: write
   pull-requests: write
 
+concurrency:
+  group: auto-merge-${{ github.event.pull_request.number || github.event.workflow_run.head_sha }}
+  cancel-in-progress: false
+
 jobs:
   auto-merge:
+    # No pr-number/head-sha inputs: the shared workflow derives both from the
+    # caller's own event payload, so this file works against the current @v1
+    # and the event-driven revision alike.
     uses: automationnexus/.github/.github/workflows/auto-merge.yml@v1
     secrets:
       ci-bot-app-id: ${{ secrets.CI_BOT_APP_ID }}
