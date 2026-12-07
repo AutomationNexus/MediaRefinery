@@ -1,13 +1,15 @@
 name: Auto-merge
 
 # Event-driven: the shared workflow is single-shot (evaluate once, then merge,
-# fail, or exit quietly). pull_request_target covers the post-event state and a
-# resumed PR; workflow_run re-invokes it the moment CI/Semgrep finish, so
-# nothing polls and no runner is held while checks are still pending.
+# fail, or exit quietly). workflow_run re-invokes it the moment CI/Semgrep
+# finish, so nothing polls and no runner is held while checks are still pending.
+#
+# No pull_request_target trigger: since 2026-12-02 GitHub blocks that event by
+# default in public repositories (runs end in startup_failure with zero jobs).
+# MediaRefinery is public, so the trigger is omitted here; workflow_run below is
+# what actually performs the merge, and it runs as soon as a PR's CI/Semgrep
+# runs complete.
 on:
-  pull_request_target:
-    types: [opened, reopened, synchronize, ready_for_review]
-    branches: [dev, main]
   workflow_run:
     # Workflow *names*: an unnamed ci.yml reports its path, a `name:`d file
     # reports the name. Both forms are listed so this keeps working whichever
@@ -20,7 +22,7 @@ permissions:
   pull-requests: write
 
 concurrency:
-  group: auto-merge-${{ github.event.pull_request.number || github.event.workflow_run.head_sha }}
+  group: auto-merge-${{ github.event.workflow_run.head_sha }}
   cancel-in-progress: false
 
 jobs:
