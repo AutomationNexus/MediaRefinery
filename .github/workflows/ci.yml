@@ -34,6 +34,12 @@ jobs:
       node-version: "24"
       has-frontend: true
       has-e2e: true
+      # e2e builds the SPA itself. MR's Vite build writes straight to
+      # src/mediarefinery/web (spa-artifact-path), not frontend/dist, so the
+      # shared artifact-mode fallback cannot copy it; and dropping the artifact
+      # hand-off removes the e2e -> frontend race entirely (e2e can start
+      # immediately and needs nothing from the frontend job).
+      spa-build-in-place: true
       has-security: true
       security-paths: src/mediarefinery
       spa-artifact-path: src/mediarefinery/web/
