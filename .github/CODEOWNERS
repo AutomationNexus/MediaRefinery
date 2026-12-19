@@ -1,5 +1,5 @@
 # Governed by automationnexus/.github governance/registry.yml -- edit ownership there first.
-* @AutomationNexus/automationnexus-app-maintainers
+* @AutomationNexus/automationnexus-apps
 
 # Security-sensitive paths
 /.github/workflows/ @AutomationNexus/automationnexus-security
