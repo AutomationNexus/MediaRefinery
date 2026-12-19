@@ -31,6 +31,9 @@ jobs:
     # caller's own event payload, so this file works against the current @v1
     # and the event-driven revision alike.
     uses: automationnexus/.github/.github/workflows/auto-merge.yml@v1
+    # Public repo: the org runner group does not serve public repos, so run hosted.
+    with:
+      runner-labels: '["ubuntu-24.04"]'
     secrets:
       ci-bot-app-id: ${{ secrets.CI_BOT_APP_ID }}
       ci-bot-app-private-key: ${{ secrets.CI_BOT_APP_PRIVATE_KEY }}
