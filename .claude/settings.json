@@ -45,7 +45,8 @@
       "Bash(git push origin HEAD:master*)",
       "Bash(cat .env:*)",
       "Bash(type .env:*)",
-      "Bash(Get-Content .env:*)"
+      "Bash(Get-Content .env:*)",
+      "Read(**/render-out/**)"
     ],
     "ask": [
       "Bash(ssh:*)",
