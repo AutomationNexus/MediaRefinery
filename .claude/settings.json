@@ -26,7 +26,30 @@
       "Bash(type **/config.db*)",
       "Bash(cat **/config.db*)",
       "Bash(git push origin dev:*)",
-      "Bash(git push origin main:*)"
+      "Bash(git push origin main:*)",
+      "Read(C:/certificates/**)",
+      "Read(C:\\certificates\\**)",
+      "Read(//c/certificates/**)",
+      "Read(**/*.agekey)",
+      "Read(**/*.ppk)",
+      "Read(**/*_openssh)",
+      "Read(**/secrets.yaml)",
+      "Read(**/*.secret.yaml)",
+      "Read(**/state.json)",
+      "Bash(*guarded-apply*)",
+      "Bash(*deploy-to-haos*)",
+      "Bash(*push-dashboard*)",
+      "Bash(git push origin master:*)",
+      "Bash(git push origin HEAD:dev*)",
+      "Bash(git push origin HEAD:main*)",
+      "Bash(git push origin HEAD:master*)",
+      "Bash(cat .env:*)",
+      "Bash(type .env:*)",
+      "Bash(Get-Content .env:*)"
+    ],
+    "ask": [
+      "Bash(ssh:*)",
+      "Bash(scp:*)"
     ]
   }
 }
