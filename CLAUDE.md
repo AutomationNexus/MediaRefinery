@@ -89,7 +89,7 @@ model across repos, see the workspace-root `CLAUDE.md`'s "Agent organization" se
   **generic** input on the shared workflow (contributed to `automationnexus/.github`), never
   a local copy/paste workaround. Precedent: `build-args`, `main-source-allow-glob`, `exclude-paths`.
 - Never use `GITHUB_TOKEN` or a personal access token for cross-branch or cascade automation
-  (nightly, promote, release) — only the CI-Bot GitHub App.
+  (promote, release) — only the CI-Bot GitHub App.
 - Before touching any `.github/workflows/*.yml` file here, check `automationnexus/.github`
   first — most CI behavior lives there, not in this repo's thin wrapper.
 
