@@ -30,6 +30,7 @@ jobs:
     uses: automationnexus/.github/.github/workflows/release-docker.yml@v1
     with:
       runner-labels: '["ubuntu-24.04"]'
+      publish-runner: '["ubuntu-24.04"]'
       # Public repo: org self-hosted (ARC) runners do not accept public repos,
       # so this runs on GitHub-hosted ubuntu-24.04 (governance exception
       # public-repo-ci-github-hosted). ubuntu-24.04, not ubuntu-latest, pins hosted.
