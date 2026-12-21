@@ -18,3 +18,7 @@ concurrency:
 jobs:
   semgrep:
     uses: automationnexus/.github/.github/workflows/semgrep.yml@v1
+    with:
+      # Public repo, no secrets: hosted standard runners are free and keep the
+      # ARC pool for the private repos (same rule as ci.yml).
+      runner-labels: '["ubuntu-24.04"]'

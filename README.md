@@ -2,7 +2,6 @@
 
 [![CI](https://github.com/automationnexus/MediaRefinery/actions/workflows/ci.yml/badge.svg?branch=dev)](https://github.com/automationnexus/MediaRefinery/actions/workflows/ci.yml)
 [![Release](https://github.com/automationnexus/MediaRefinery/actions/workflows/release.yml/badge.svg)](https://github.com/automationnexus/MediaRefinery/actions/workflows/release.yml)
-[![Nightly](https://github.com/automationnexus/MediaRefinery/actions/workflows/nightly.yml/badge.svg)](https://github.com/automationnexus/MediaRefinery/actions/workflows/nightly.yml)
 [![Semgrep](https://github.com/automationnexus/MediaRefinery/actions/workflows/semgrep.yml/badge.svg?branch=dev)](https://github.com/automationnexus/MediaRefinery/actions/workflows/semgrep.yml)
 [![Deploy Docs](https://github.com/automationnexus/MediaRefinery/actions/workflows/docs.yml/badge.svg?branch=main)](https://github.com/automationnexus/MediaRefinery/actions/workflows/docs.yml)
 [![Security](https://img.shields.io/badge/security-policy-blue)](SECURITY.md)
@@ -129,5 +128,3 @@ For the full contributor workflow, see [docs/development/local-development.md](d
 ## License
 
 MediaRefinery is released under the [MIT License](LICENSE).
-
-<!-- final-nightly-verify -->
