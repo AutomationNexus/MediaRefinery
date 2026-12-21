@@ -20,3 +20,6 @@ concurrency:
 jobs:
   docs:
     uses: automationnexus/.github/.github/workflows/docs.yml@v1
+    with:
+      # Public repo: GitHub-hosted runners (the shared default is the ARC labels).
+      runner-labels: '["ubuntu-24.04"]'

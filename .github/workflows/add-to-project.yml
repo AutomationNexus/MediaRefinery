@@ -11,6 +11,9 @@ on:
 jobs:
   add:
     uses: automationnexus/.github/.github/workflows/add-to-project.yml@v1
+    with:
+      # Public repo: GitHub-hosted runners (the shared default is the ARC labels).
+      runner-labels: '["ubuntu-24.04"]'
     secrets:
       ci-bot-app-id: ${{ secrets.CI_BOT_APP_ID }}
       ci-bot-app-private-key: ${{ secrets.CI_BOT_APP_PRIVATE_KEY }}
