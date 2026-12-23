@@ -46,11 +46,31 @@
       "Bash(cat .env:*)",
       "Bash(type .env:*)",
       "Bash(Get-Content .env:*)",
-      "Read(**/render-out/**)"
+      "Read(**/render-out/**)",
+      "PowerShell(git reset --hard:*)",
+      "PowerShell(git clean:*)",
+      "PowerShell(Get-Content .env*)",
+      "PowerShell(type .env*)",
+      "PowerShell(cat .env*)",
+      "PowerShell(Get-Content master.key*)",
+      "PowerShell(type master.key*)",
+      "PowerShell(cat master.key*)",
+      "PowerShell(Get-Content **/config.db*)",
+      "PowerShell(type **/config.db*)",
+      "PowerShell(cat **/config.db*)",
+      "PowerShell(git push origin dev:*)",
+      "PowerShell(git push origin main:*)",
+      "PowerShell(*guarded-apply*)",
+      "PowerShell(*deploy-to-haos*)",
+      "PowerShell(*push-dashboard*)",
+      "PowerShell(git push origin master:*)",
+      "PowerShell(git push origin HEAD:dev*)",
+      "PowerShell(git push origin HEAD:main*)",
+      "PowerShell(git push origin HEAD:master*)",
+      "PowerShell(cat .env:*)",
+      "PowerShell(type .env:*)",
+      "PowerShell(Get-Content .env:*)"
     ],
-    "ask": [
-      "Bash(ssh:*)",
-      "Bash(scp:*)"
-    ]
+    "ask": []
   }
 }
