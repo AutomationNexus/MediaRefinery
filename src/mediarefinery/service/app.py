@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from http.cookiejar import CookieJar, DefaultCookiePolicy
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -85,7 +86,11 @@ def create_app(
             app.state.classifier_cache = None
         else:
             immich_client = httpx.Client(
-                base_url=config.immich_base_url, timeout=10.0
+                base_url=config.immich_base_url,
+                timeout=10.0,
+                # All users share this client. Immich prefers a session cookie
+                # to an API key, so no login cookie may stay in it.
+                cookies=CookieJar(policy=DefaultCookiePolicy(allowed_domains=())),
             )
             catalog_path = getattr(app.state, "catalog_path", None)
             catalog = _catalog.load_catalog(catalog_path)

@@ -6,39 +6,45 @@ auto-scan-on-upload gap with scheduled polling: a single in-process
 APScheduler coordinator job ticks every minute, walks the set of
 users that have opted in, and for each user whose ``interval_minutes``
 has elapsed calls Immich ``POST /api/search/metadata`` filtered by
-``takenAfter = <last_seen_taken_at>``. New asset ids are fed into
-the existing scan dispatcher exactly as the ``/scans`` route would.
+``createdAfter = <last_seen_uploaded_at>``. A new asset id starts a scan
+through the existing dispatcher. The scan skips assets that already have
+a result for the same checksum and model.
+
+Immich returns the assets of the asked moment too, so the ids seen at
+that moment are stored and dropped at the next tick. The stored moment
+moves on only when nothing new was found or a scan really started.
 
 Privacy / security invariants (threat-model T13, T15):
 
-- The user's encrypted Immich Bearer is decrypted into a single
-  local for the duration of one tick and rebound to ``None`` in
-  ``finally``. It is never logged and never written to ``state.db``
-  outside the existing ``sessions.encrypted_immich_token`` column.
+- The user's stored Immich API key is decrypted into a single local for
+  the duration of one tick and rebound to ``None`` in ``finally``. It is
+  never logged and never written anywhere else.
 - Asset ids that arrive in this tick are not logged; the only audit
   event produced per tick is ``auto_scan.tick`` with counts only
   (no per-asset detail). The dispatched scan run records per-asset
   decisions through the existing scanner / runner pipeline.
-- 401 from Immich (session expired) flips ``enabled=FALSE`` for the
-  user and stops the per-user retry loop until they re-auth.
-- 5xx / network errors leave ``last_seen_taken_at`` and ``enabled``
-  untouched so the next tick retries from the same cursor.
+- 401 from Immich (API key rejected) flips ``enabled=FALSE`` for the
+  user and stops the per-user retry loop until they switch it on again.
+- 5xx / network errors leave the stored moment and ``enabled``
+  untouched so the next tick retries from there.
 """
 
 from __future__ import annotations
 
+import json
 import logging
 import sqlite3
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 import httpx
 
-from . import auth as _auth
+from ..immich import IMMICH_API_KEY_HEADER
 from . import runner as _runner
 from . import scheduler as _scheduler
+from .production import MissingUserApiKey, latest_user_api_key
 from .security import AesGcmCipher
 from .state_store import StateStore
 
@@ -128,6 +134,7 @@ def _dispatch_scan(
                 store=store,
                 user_id=user_id,
                 factories=runner_factories,
+                skip_analysed=True,
             )
         else:
             submitted = _scheduler.submit_scan(store=store, user_id=user_id)
@@ -147,8 +154,8 @@ def _dispatch_scan(
 def _search_metadata_page(
     *,
     base_url: str,
-    bearer: str,
-    taken_after: str | None,
+    api_key: str,
+    created_after: str | None,
     page: int,
     client: httpx.Client,
     page_size: int = 100,
@@ -161,12 +168,12 @@ def _search_metadata_page(
         "withPeople": False,
         "withStacked": False,
     }
-    if taken_after is not None:
-        body["takenAfter"] = taken_after
+    if created_after is not None:
+        body["createdAfter"] = created_after
     return client.post(
         SEARCH_METADATA_PATH,
         json=body,
-        headers={"Authorization": f"Bearer {bearer}"},
+        headers={IMMICH_API_KEY_HEADER: api_key},
     )
 
 
@@ -181,28 +188,30 @@ def _extract_items_and_next(
     items = assets.get("items") or []
     if not isinstance(items, list):
         items = []
+    items = [item for item in items if isinstance(item, dict)]
     next_page = assets.get("nextPage")
     if next_page in (None, ""):
-        return list(items), None
+        return items, None
     try:
-        return list(items), int(next_page)  # type: ignore[arg-type]
+        return items, int(next_page)  # type: ignore[arg-type]
     except (TypeError, ValueError):
-        return list(items), None
+        return items, None
 
 
-def _max_taken_at(
-    items: list[dict[str, Any]], current_max: str | None
-) -> str | None:
-    out = current_max
+def _newest_upload(
+    items: list[dict[str, Any]], current: str | None, current_ids: Collection[str]
+) -> tuple[str | None, set[str]]:
+    """Return the latest upload time and the ids uploaded at that time."""
+    latest, ids = current, set(current_ids)
     for item in items:
-        if not isinstance(item, dict):
+        uploaded_at = item.get("createdAt")
+        if not isinstance(uploaded_at, str) or not uploaded_at:
             continue
-        candidate = item.get("fileCreatedAt") or item.get("localDateTime")
-        if not isinstance(candidate, str) or not candidate:
-            continue
-        if out is None or candidate > out:
-            out = candidate
-    return out
+        if latest is None or uploaded_at > latest:
+            latest, ids = uploaded_at, set()
+        if uploaded_at == latest:
+            ids.add(str(item.get("id")))
+    return latest, ids
 
 
 DispatchScan = Callable[[StateStore, str], int | None]
@@ -215,7 +224,8 @@ def run_user_tick(
     cipher: AesGcmCipher,
     immich_client: httpx.Client,
     base_url: str,
-    last_seen_taken_at: str | None,
+    last_seen_uploaded_at: str | None = None,
+    last_seen_asset_ids: Collection[str] = (),
     runner_factories: RunnerFactories | None = None,
     dispatch: DispatchScan | None = None,
     now: datetime | None = None,
@@ -223,37 +233,21 @@ def run_user_tick(
 ) -> TickOutcome:
     """Run one polling tick for one user.
 
-    Decrypts the user's most recent session Bearer, walks
-    ``/api/search/metadata`` pages until exhausted or until
-    ``max_pages`` is reached, dispatches a scan if any new asset id
-    was returned, and persists the new cursor + status. Bearer is
-    rebound to ``None`` in the ``finally`` block.
+    Decrypts the user's stored API key, walks ``/api/search/metadata``
+    pages until exhausted or until ``max_pages`` is reached, and
+    dispatches a scan if there is an asset that is neither remembered
+    from the last tick nor analysed yet. The API key is rebound to
+    ``None`` in the ``finally`` block.
     """
     moment = now or _now_utc()
     now_iso = _iso(moment)
     scoped = store.with_user(user_id)
-    sessions = scoped.list_sessions()
-    if not sessions:
-        scoped.record_auto_scan_tick(
-            now_iso=now_iso,
-            status="error",
-            error_code="no_active_session",
-            last_seen_taken_at=last_seen_taken_at,
-            disable=True,
-        )
-        return TickOutcome(
-            user_id=user_id,
-            status="error",
-            new_assets=0,
-            pages_walked=0,
-            submitted_run_id=None,
-            error_code="no_active_session",
-        )
 
-    bearer: str | None = None
+    api_key: str | None = None
     pages_walked = 0
-    new_assets = 0
-    new_cursor = last_seen_taken_at
+    new_ids: set[str] = set()
+    new_cursor = last_seen_uploaded_at
+    new_cursor_ids = set(last_seen_asset_ids)
     submitted_run_id: int | None = None
     status = "ok"
     error_code: str | None = None
@@ -261,52 +255,59 @@ def run_user_tick(
     advance_cursor = True
 
     try:
-        bearer = _auth.decrypt_session_token(cipher=cipher, row=sessions[-1])
+        api_key = latest_user_api_key(store=store, cipher=cipher, user_id=user_id)
+        model_sha256 = store.active_model_sha256()
         page: int | None = 1
         while page is not None and pages_walked < max_pages:
             try:
                 response = _search_metadata_page(
                     base_url=base_url,
-                    bearer=bearer,
-                    taken_after=last_seen_taken_at,
+                    api_key=api_key,
+                    created_after=last_seen_uploaded_at,
                     page=page,
                     client=immich_client,
                 )
             except httpx.HTTPError:
                 status = "error"
                 error_code = "upstream_unreachable"
-                advance_cursor = False
                 break
             pages_walked += 1
             if response.status_code == 401:
                 status = "error"
-                error_code = "upstream_session_expired"
-                advance_cursor = False
+                error_code = "api_key_rejected"
                 disable = True
                 break
             if response.status_code >= 500:
                 status = "error"
                 error_code = "upstream_unreachable"
-                advance_cursor = False
                 break
             if response.status_code >= 400:
                 status = "error"
                 error_code = "upstream_bad_request"
-                advance_cursor = False
                 break
             try:
                 payload = response.json()
             except ValueError:
                 status = "error"
                 error_code = "upstream_invalid_json"
-                advance_cursor = False
                 break
-            items, next_page = _extract_items_and_next(payload)
-            new_assets += len(items)
-            new_cursor = _max_taken_at(items, new_cursor)
-            page = next_page
+            items, page = _extract_items_and_next(payload)
+            new_ids.update(
+                str(item.get("id"))
+                for item in items
+                if str(item.get("id")) not in last_seen_asset_ids
+                and not scoped.is_asset_analysed(
+                    asset_id=str(item.get("id")),
+                    checksum=item.get("checksum"),
+                    model_sha256=model_sha256,
+                )
+            )
+            new_cursor, new_cursor_ids = _newest_upload(
+                items, new_cursor, new_cursor_ids
+            )
 
-        if status == "ok" and new_assets > 0:
+        # Pages left over at the cap may hold new assets; the scan looks at all.
+        if status == "ok" and (new_ids or page is not None):
             if dispatch is not None:
                 submitted_run_id = dispatch(store, user_id)
             else:
@@ -315,28 +316,30 @@ def run_user_tick(
                     user_id=user_id,
                     runner_factories=runner_factories,
                 )
-    except ValueError:
+            advance_cursor = submitted_run_id is not None
+    except MissingUserApiKey:
         status = "error"
-        error_code = "session_decrypt_failed"
-        advance_cursor = False
+        error_code = "api_key_required"
     finally:
         # Defensive rebind so the local reference goes away ahead of
         # any logging or response-building. See module docstring.
-        bearer = None
+        api_key = None
 
-    persisted_cursor = new_cursor if advance_cursor else last_seen_taken_at
     scoped.record_auto_scan_tick(
         now_iso=now_iso,
         status=status,
         error_code=error_code,
-        last_seen_taken_at=persisted_cursor,
+        last_seen_uploaded_at=new_cursor
+        if status == "ok" and advance_cursor
+        else None,
+        last_seen_asset_ids=new_cursor_ids,
         disable=disable,
     )
     scoped.write_audit(
         action="auto_scan.tick",
         details_json=_audit_details(
             status=status,
-            new_assets=new_assets,
+            new_assets=len(new_ids),
             pages_walked=pages_walked,
             submitted_run_id=submitted_run_id,
             error_code=error_code,
@@ -345,7 +348,7 @@ def run_user_tick(
     return TickOutcome(
         user_id=user_id,
         status=status,
-        new_assets=new_assets,
+        new_assets=len(new_ids),
         pages_walked=pages_walked,
         submitted_run_id=submitted_run_id,
         error_code=error_code,
@@ -360,9 +363,7 @@ def _audit_details(
     submitted_run_id: int | None,
     error_code: str | None,
 ) -> str:
-    import json as _json
-
-    return _json.dumps(
+    return json.dumps(
         {
             "status": status,
             "new_assets": new_assets,
@@ -399,7 +400,8 @@ def coordinator_tick(
                 cipher=cipher,
                 immich_client=immich_client,
                 base_url=base_url,
-                last_seen_taken_at=row["last_seen_taken_at"],
+                last_seen_uploaded_at=row["last_seen_uploaded_at"],
+                last_seen_asset_ids=json.loads(row["last_seen_asset_ids_json"]),
                 runner_factories=runner_factories,
                 dispatch=dispatch,
                 now=moment,

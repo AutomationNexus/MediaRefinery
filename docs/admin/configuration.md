@@ -165,12 +165,11 @@ Example:
 Auto-scan is scheduled polling because Immich does not provide outbound webhooks for new uploads. A user must have:
 
 - auto-scan enabled in Settings;
-- a valid current Immich session;
 - a stored Immich API key;
 - an active classifier model;
 - `system.auto_scan_enabled` true in `config.db`.
 
-If Immich returns 401 for a user's session, MediaRefinery pauses that user's auto-scan setting.
+Auto-scan goes on after a logout. If Immich rejects the user's API key (401), MediaRefinery pauses that user's auto-scan setting.
 
 ### Account Deletion
 

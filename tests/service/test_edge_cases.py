@@ -551,10 +551,9 @@ def test_auto_scan_error_and_helper_paths(tmp_path: Path) -> None:
         [],
         None,
     )
-    assert (
-        auto_scan._max_taken_at([{}, {"fileCreatedAt": "2026-01-01T00:00:00Z"}], None)
-        == "2026-01-01T00:00:00Z"
-    )
+    assert auto_scan._newest_upload(
+        [{"id": "a"}, {"id": "b", "createdAt": "2026-01-01T00:00:00.000Z"}], None, ()
+    ) == ("2026-01-01T00:00:00.000Z", {"b"})
 
     store = StateStore(tmp_path / "state.db")
     store.initialize()
@@ -568,16 +567,9 @@ def test_auto_scan_error_and_helper_paths(tmp_path: Path) -> None:
         cipher=cipher,
         immich_client=httpx.Client(),
         base_url="http://immich.invalid",
-        last_seen_taken_at=None,
     )
-    assert outcome.error_code == "no_active_session"
-
-    scoped = store.with_user("u")
-    scoped.create_session(
-        session_id="sess-u",
-        encrypted_immich_token=cipher.encrypt(b"token"),
-        expires_at="2099-01-01T00:00:00Z",
-    )
+    assert outcome.error_code == "api_key_required"
+    assert store.with_user("u").get_auto_scan()["enabled"] is True
 
     store._conn.execute(
         "INSERT INTO model_registry(name, version, sha256, active) VALUES (?, ?, ?, 1)",
@@ -597,20 +589,15 @@ def test_auto_scan_error_and_helper_paths(tmp_path: Path) -> None:
         auto_scan._runner.submit_real_scan = original_submit_real  # type: ignore[assignment]
 
     store.upsert_user(user_id="bad-user", email="bad@example.invalid")
-    store.with_user("bad-user").create_session(
-        session_id="bad-session",
-        encrypted_immich_token=b"bad",
-        expires_at="2099-01-01T00:00:00Z",
-    )
+    store.with_user("bad-user").store_api_key(encrypted_key=b"bad", label="bad")
     outcome = auto_scan.run_user_tick(
         store=store,
         user_id="bad-user",
         cipher=cipher,
         immich_client=httpx.Client(),
         base_url="http://immich.invalid",
-        last_seen_taken_at=None,
     )
-    assert outcome.error_code == "session_decrypt_failed"
+    assert outcome.error_code == "api_key_required"
 
     class RaisingClient:
         def post(self, *args: object, **kwargs: object) -> httpx.Response:
@@ -622,7 +609,7 @@ def test_auto_scan_error_and_helper_paths(tmp_path: Path) -> None:
         cipher=cipher,
         immich_client=RaisingClient(),
         base_url="http://immich.invalid",
-        last_seen_taken_at="2026-01-01T00:00:00Z",
+        last_seen_uploaded_at="2026-01-01T00:00:00Z",
     )
     assert outcome.error_code == "upstream_unreachable"
 
@@ -640,7 +627,6 @@ def test_auto_scan_error_and_helper_paths(tmp_path: Path) -> None:
             cipher=cipher,
             immich_client=client,
             base_url="http://immich.invalid",
-            last_seen_taken_at=None,
         )
         assert outcome.error_code == code
 

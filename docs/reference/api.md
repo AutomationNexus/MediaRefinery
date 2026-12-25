@@ -47,7 +47,7 @@ All authenticated requests use browser cookies. The API does not expose bearer t
 | `PUT` | `/api/me/policies` | Saves policies. Requires CSRF. |
 | `POST` | `/api/me/api-key` | Validates and stores an encrypted Immich API key. Requires CSRF. |
 | `GET` | `/api/me/api-key` | Lists stored API key summaries. |
-| `GET` | `/api/me/auto-scan` | Gets auto-scan settings. |
+| `GET` | `/api/me/auto-scan` | Gets auto-scan settings. `last_seen_uploaded_at` is the upload time of the newest asset seen; `last_seen_taken_at` is no longer updated. |
 | `PUT` | `/api/me/auto-scan` | Saves auto-scan settings. Requires CSRF. |
 | `POST` | `/api/me/locked-folder/unlock` | Reverts Locked Folder moves for a run using a one-time PIN. Answers 400 for a run that moved nothing, such as a dry run. Requires CSRF. |
 

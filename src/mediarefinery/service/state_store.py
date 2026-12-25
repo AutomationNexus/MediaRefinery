@@ -26,7 +26,7 @@ import re
 import sqlite3
 import threading
 import uuid
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import wraps
@@ -241,7 +241,9 @@ CREATE TABLE IF NOT EXISTS user_auto_scan (
     last_run_at TEXT,
     last_status TEXT,
     last_error_code TEXT,
-    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    last_seen_uploaded_at TEXT,
+    last_seen_asset_ids_json TEXT NOT NULL DEFAULT '[]'
 );
 CREATE INDEX IF NOT EXISTS idx_user_auto_scan_enabled ON user_auto_scan(enabled);
 
@@ -454,6 +456,7 @@ class StateStore:
         self._conn.execute("PRAGMA journal_mode = WAL")
         self._conn.executescript(SERVICE_SCHEMA_SQL)
         self._ensure_model_registry_v5_columns()
+        self._ensure_auto_scan_upload_columns()
         self._conn.commit()
 
     def schema_version(self) -> int:
@@ -670,7 +673,8 @@ class StateStore:
         the cross-tenant isolation invariant holds.
         """
         cursor = self._conn.execute(
-            "SELECT user_id, interval_minutes, last_run_at, last_seen_taken_at "
+            "SELECT user_id, interval_minutes, last_run_at, "
+            "last_seen_uploaded_at, last_seen_asset_ids_json "
             "FROM user_auto_scan WHERE enabled = 1"
         )
         return list(cursor.fetchall())
@@ -727,6 +731,22 @@ class StateStore:
             "ADD COLUMN active_slot TEXT NOT NULL DEFAULT 'classifier'",
             "metadata_json": "ALTER TABLE model_registry "
             "ADD COLUMN metadata_json TEXT NOT NULL DEFAULT '{}'",
+        }
+        for column, sql in additions.items():
+            if column not in columns:
+                self._conn.execute(sql)
+        self._conn.commit()
+
+    def _ensure_auto_scan_upload_columns(self) -> None:
+        # Additive, so the schema version stays and the previous release can
+        # still open the file.
+        rows = self._conn.execute("PRAGMA table_info(user_auto_scan)").fetchall()
+        columns = {str(row["name"]) for row in rows}
+        additions = {
+            "last_seen_uploaded_at": "ALTER TABLE user_auto_scan "
+            "ADD COLUMN last_seen_uploaded_at TEXT",
+            "last_seen_asset_ids_json": "ALTER TABLE user_auto_scan "
+            "ADD COLUMN last_seen_asset_ids_json TEXT NOT NULL DEFAULT '[]'",
         }
         for column, sql in additions.items():
             if column not in columns:
@@ -842,6 +862,22 @@ class UserScopedState:
             (self._user_id,),
         )
         return list(cursor.fetchall())
+
+    def is_asset_analysed(
+        self, *, asset_id: str, checksum: str | None, model_sha256: str | None
+    ) -> bool:
+        """Return whether this version of an asset was analysed with this model."""
+        row = self._conn.execute(
+            """
+            SELECT 1 FROM assets AS a
+            JOIN asset_analysis AS n
+                ON n.user_id = a.user_id AND n.asset_id = a.asset_id
+            WHERE a.user_id = ? AND a.asset_id = ?
+                AND a.immich_checksum_or_version = ? AND n.model_sha256 = ?
+            """,
+            (self._user_id, asset_id, checksum, model_sha256),
+        ).fetchone()
+        return row is not None
 
     @_atomic
     def record_asset_analysis(
@@ -2252,6 +2288,7 @@ class UserScopedState:
         """
         cursor = self._conn.execute(
             "SELECT enabled, interval_minutes, last_seen_taken_at, "
+            "last_seen_uploaded_at, "
             "last_run_at, last_status, last_error_code "
             "FROM user_auto_scan WHERE user_id = ?",
             (self._user_id,),
@@ -2262,6 +2299,7 @@ class UserScopedState:
                 "enabled": False,
                 "interval_minutes": 30,
                 "last_seen_taken_at": None,
+                "last_seen_uploaded_at": None,
                 "last_run_at": None,
                 "last_status": None,
                 "last_error_code": None,
@@ -2270,6 +2308,7 @@ class UserScopedState:
             "enabled": bool(row["enabled"]),
             "interval_minutes": int(row["interval_minutes"]),
             "last_seen_taken_at": row["last_seen_taken_at"],
+            "last_seen_uploaded_at": row["last_seen_uploaded_at"],
             "last_run_at": row["last_run_at"],
             "last_status": row["last_status"],
             "last_error_code": row["last_error_code"],
@@ -2306,26 +2345,18 @@ class UserScopedState:
         now_iso: str,
         status: str,
         error_code: str | None,
-        last_seen_taken_at: str | None,
+        last_seen_uploaded_at: str | None = None,
+        last_seen_asset_ids: Iterable[str] = (),
         disable: bool = False,
     ) -> None:
+        """Record the result of one auto-scan tick.
+
+        The remembered upload time and the asset ids at that time change only
+        when ``last_seen_uploaded_at`` is given.
+        """
         # Ensure a row exists; the coordinator only iterates enabled
         # rows so usually one already does, but the upsert keeps this
         # helper safe to call from tests too.
-        """Record auto scan tick.
-
-        Parameters
-        ----------
-        now_iso : str
-        status : str
-        error_code : str | None
-        last_seen_taken_at : str | None
-        disable : bool, optional
-
-        Returns
-        -------
-        None
-        """
         self._conn.execute(
             """
             INSERT INTO user_auto_scan(user_id, enabled, interval_minutes)
@@ -2334,34 +2365,24 @@ class UserScopedState:
             """,
             (self._user_id,),
         )
-        if last_seen_taken_at is None:
+        self._conn.execute(
+            """
+            UPDATE user_auto_scan SET
+                last_run_at = ?,
+                last_status = ?,
+                last_error_code = ?,
+                updated_at = CURRENT_TIMESTAMP
+            WHERE user_id = ?
+            """,
+            (now_iso, status, error_code, self._user_id),
+        )
+        if last_seen_uploaded_at is not None:
             self._conn.execute(
-                """
-                UPDATE user_auto_scan SET
-                    last_run_at = ?,
-                    last_status = ?,
-                    last_error_code = ?,
-                    updated_at = CURRENT_TIMESTAMP
-                WHERE user_id = ?
-                """,
-                (now_iso, status, error_code, self._user_id),
-            )
-        else:
-            self._conn.execute(
-                """
-                UPDATE user_auto_scan SET
-                    last_seen_taken_at = ?,
-                    last_run_at = ?,
-                    last_status = ?,
-                    last_error_code = ?,
-                    updated_at = CURRENT_TIMESTAMP
-                WHERE user_id = ?
-                """,
+                "UPDATE user_auto_scan SET last_seen_uploaded_at = ?, "
+                "last_seen_asset_ids_json = ? WHERE user_id = ?",
                 (
-                    last_seen_taken_at,
-                    now_iso,
-                    status,
-                    error_code,
+                    last_seen_uploaded_at,
+                    _json.dumps(sorted(last_seen_asset_ids)),
                     self._user_id,
                 ),
             )

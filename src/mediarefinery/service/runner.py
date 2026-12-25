@@ -226,16 +226,33 @@ def default_factories() -> RunnerFactories:
     )
 
 
+class _SkipAnalysedAssets:
+    """Lets the scanner skip assets already analysed with the active model."""
+
+    def __init__(self, scoped: UserScopedState, model_sha256: str | None) -> None:
+        self._scoped = scoped
+        self._model_sha256 = model_sha256
+
+    def needs_processing(self, asset: AssetRef, *, reprocess: bool) -> bool:
+        return reprocess or not self._scoped.is_asset_analysed(
+            asset_id=asset.asset_id,
+            checksum=asset.checksum,
+            model_sha256=self._model_sha256,
+        )
+
+
 def make_real_runner(
     factories: RunnerFactories | None = None,
     *,
     dry_run: bool = True,
+    skip_analysed: bool = False,
 ) -> Callable[[StateStore, str, int], None]:
     """Return a runner callable compatible with ``submit_scan(runner=...)``.
 
     ``dry_run=True`` records intended actions
     but issues no Immich writes. ``dry_run=False`` lets the executor
-    perform live mutations.
+    perform live mutations. ``skip_analysed=True`` leaves out assets that
+    have a result for the same checksum and model.
     """
     f = factories or default_factories()
 
@@ -268,7 +285,11 @@ def make_real_runner(
             executor = ActionExecutor(
                 config, client, dry_run_override=dry_run
             )
-            scanner = AssetScanner(config, client)
+            scanner = AssetScanner(
+                config,
+                client,
+                _SkipAnalysedAssets(scoped, active_sha) if skip_analysed else None,
+            )
             review_queue_counts: dict[str, int] = {}
 
             for asset in scanner.iter_candidates():
@@ -283,10 +304,10 @@ def make_real_runner(
                 except ImmichClientError as exc:
                     errors += 1
                     immich_errors_in_a_row += 1
+                    # No checksum: a later scan must not take it as analysed.
                     scoped.upsert_asset(
                         asset_id=asset.asset_id,
                         media_type=asset.media_type,
-                        checksum=asset.checksum,
                     )
                     scoped.record_error(
                         run_id=run_id,
@@ -303,10 +324,10 @@ def make_real_runner(
                 except (MediaExtractionError, ClassifierError) as exc:
                     errors += 1
                     immich_errors_in_a_row = 0
+                    # No checksum: a later scan must not take it as analysed.
                     scoped.upsert_asset(
                         asset_id=asset.asset_id,
                         media_type=asset.media_type,
-                        checksum=asset.checksum,
                     )
                     scoped.record_error(
                         run_id=run_id,
@@ -421,6 +442,7 @@ def make_real_runner(
                 summary_json=json.dumps(
                     {
                         "processed": processed,
+                        "skipped": scanner.skipped_count,
                         "errors": errors,
                         "actions": action_count,
                         "dry_run": dry_run,
@@ -1027,6 +1049,7 @@ def submit_real_scan(
     factories: RunnerFactories | None = None,
     daily_quota: int | None = None,
     dry_run: bool = True,
+    skip_analysed: bool = False,
 ) -> SubmittedScan:
     """Enqueue a real-pipeline scan when an active model is registered.
 
@@ -1036,7 +1059,9 @@ def submit_real_scan(
     """
     if store.active_model_sha256() is None:
         raise ScanRejected("no_active_model")
-    runner = make_real_runner(factories, dry_run=dry_run)
+    runner = make_real_runner(
+        factories, dry_run=dry_run, skip_analysed=skip_analysed
+    )
     kwargs: dict[str, Any] = {"store": store, "user_id": user_id, "runner": runner}
     if daily_quota is not None:
         kwargs["daily_quota"] = daily_quota
