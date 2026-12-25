@@ -50,6 +50,9 @@ from .state_store import StateStore, UserScopedState
 
 log = logging.getLogger("mediarefinery.service.runner")
 
+# After this many failed requests in a row Immich counts as unavailable.
+MAX_IMMICH_ERRORS_IN_A_ROW = 20
+
 
 ImmichFactory = Callable[[str], ImmichClient]
 ClassifierFactory = Callable[[str | None], ConfiguredClassifier]
@@ -242,6 +245,7 @@ def make_real_runner(
         processed = 0
         errors = 0
         action_count = 0
+        immich_errors_in_a_row = 0
         try:
             config = f.config_factory(scoped)
             client = f.immich_factory(user_id)
@@ -276,8 +280,29 @@ def make_real_runner(
                         classifier,
                         config,
                     )
+                except ImmichClientError as exc:
+                    errors += 1
+                    immich_errors_in_a_row += 1
+                    scoped.upsert_asset(
+                        asset_id=asset.asset_id,
+                        media_type=asset.media_type,
+                        checksum=asset.checksum,
+                    )
+                    scoped.record_error(
+                        run_id=run_id,
+                        asset_id=asset.asset_id,
+                        stage="immich",
+                        message_code=exc.error_code,
+                    )
+                    if (
+                        exc.error_code == "auth_failed"
+                        or immich_errors_in_a_row >= MAX_IMMICH_ERRORS_IN_A_ROW
+                    ):
+                        raise
+                    continue
                 except (MediaExtractionError, ClassifierError) as exc:
                     errors += 1
+                    immich_errors_in_a_row = 0
                     scoped.upsert_asset(
                         asset_id=asset.asset_id,
                         media_type=asset.media_type,
@@ -294,6 +319,7 @@ def make_real_runner(
                     )
                     continue
 
+                immich_errors_in_a_row = 0
                 scoped.upsert_asset(
                     asset_id=asset.asset_id,
                     media_type=asset.media_type,
@@ -404,15 +430,38 @@ def make_real_runner(
                     sort_keys=True,
                 ),
             )
-        except Exception:
+        except Exception as exc:
             log.exception(
                 "real scan runner failed",
                 extra={"user_id": user_id, "run_id": run_id},
             )
             scoped.write_audit(action="scan.failed", run_id=run_id)
-            scoped.finish_run(run_id, status="failed")
+            scoped.finish_run(
+                run_id,
+                status="failed",
+                summary_json=json.dumps(
+                    {
+                        "processed": processed,
+                        "errors": errors,
+                        "actions": action_count,
+                        "dry_run": dry_run,
+                        "model_sha256": active_sha,
+                        "error_code": _run_error_code(exc),
+                    },
+                    sort_keys=True,
+                ),
+            )
 
     return _runner
+
+
+def _run_error_code(exc: Exception) -> str:
+    """Return the short code a failed run keeps in its summary."""
+    if isinstance(exc, ImmichClientError):
+        if exc.error_code in {"auth_failed", "missing_api_key", "missing_base_url"}:
+            return f"immich_{exc.error_code}"
+        return "immich_unavailable"
+    return getattr(exc, "run_error_code", "internal_error")
 
 
 def _classify_asset(
