@@ -1,0 +1,46 @@
+# Weekly dependency updates, grouped per ecosystem. CI-Bot auto-merges any green PR into
+# `dev`, so semver-major bumps are ignored for every ecosystem: a major is never proposed
+# automatically and is taken by hand.
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /
+    target-branch: dev
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 3
+    groups: { pip-minor-patch: { patterns: ["*"], update-types: ["minor", "patch"] } }
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: ruff   # upgrading ruff inherits new default rule families
+  - package-ecosystem: npm
+    directory: /frontend
+    target-branch: dev
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 3
+    groups: { npm-minor-patch: { patterns: ["*"], update-types: ["minor", "patch"] } }
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: dev
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 3
+    groups: { actions-minor-patch: { patterns: ["*"], update-types: ["minor", "patch"] } }
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+  - package-ecosystem: docker
+    directory: /
+    target-branch: dev
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 3
+    groups: { docker-minor-patch: { patterns: ["*"], update-types: ["minor", "patch"] } }
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+      # The lock files are made for Python 3.11, so a new minor needs new lock files too.
+      # Patch and digest updates still come.
+      - dependency-name: python
+        update-types: ["version-update:semver-minor"]

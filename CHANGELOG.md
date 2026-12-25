@@ -9,6 +9,7 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) an
 ### Changed
 
 - The state database now runs in write-ahead mode. A copy of `state.db` alone, taken while the service runs, is not a complete backup; see the backup section in `docs/admin/operations.md`.
+- The image is built from pinned Python packages, checked by hash, and from pinned base images.
 
 ### Fixed
 

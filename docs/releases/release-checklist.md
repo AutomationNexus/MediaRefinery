@@ -12,7 +12,7 @@ Status: manual checklist. The workflows do not run it: CI covers the backend, fr
 
 **Versioning:** `promote-dev-to-main.yml`'s `bump-type` input computes the next version from the latest `vX.Y.Z` tag on `main` and writes it to `pyproject.toml` on the promote branch — never hand-edit the version.
 
-**Dependabot:** monthly grouped minor/patch PRs to `dev` (max 3 per ecosystem). Major bumps are reviewed individually. Use manual `chore/deps-batch` PRs before a release if needed.
+**Dependabot:** weekly grouped minor/patch PRs to `dev` for Python, npm, GitHub Actions, and the Docker base images (max 3 per ecosystem). Major bumps are not proposed; take them by hand. Use manual `chore/deps-batch` PRs before a release if needed.
 
 Run from the repository root on a clean checkout unless a command says otherwise.
 
