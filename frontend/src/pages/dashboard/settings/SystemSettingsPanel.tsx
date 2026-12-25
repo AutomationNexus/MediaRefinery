@@ -51,9 +51,10 @@ function failedText(key: string, err: unknown): string {
   return `${reason}.`;
 }
 
-// Without an answer from the server itself, the change may still be stored.
+// 502 and above (also 520 to 524) come from a proxy, not from the server, so
+// the change may still be stored.
 function answerLost(err: unknown): boolean {
-  return !(err instanceof ApiError) || [502, 503, 504].includes(err.status);
+  return !(err instanceof ApiError) || err.status >= 502;
 }
 
 export default function SystemSettingsPanel() {

@@ -158,8 +158,8 @@ describe("Lost answer to a changed system setting", () => {
     );
   });
 
-  it("does not say that nothing was saved when the first answer is lost", async () => {
-    mockServer(200, {}, { status: 502, body: {} });
+  it.each([502, 520, 524])("does not say that nothing was saved when the first answer is a proxy's %i", async (status) => {
+    mockServer(200, {}, { status, body: {} });
     render(<SystemSettingsPanel />);
     await userEvent.click(await screen.findByRole("button", { name: "Save system settings" }));
     const alert = await screen.findByRole("alert");
