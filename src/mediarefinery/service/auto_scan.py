@@ -14,6 +14,10 @@ Immich returns the assets of the asked moment too, so the ids seen at
 that moment are stored and dropped at the next tick. The stored moment
 moves on only when nothing new was found or a scan really started.
 
+A scan that started may still fail, for one asset or as a whole. Every scan
+looks at all assets without a result, so nothing has to be polled again: the
+stored failures decide when one more scan starts (see ``RETRY_AFTER``).
+
 Privacy / security invariants (threat-model T13, T15):
 
 - The user's stored Immich API key is decrypted into a single local for
@@ -46,7 +50,7 @@ from . import runner as _runner
 from . import scheduler as _scheduler
 from .production import MissingUserApiKey, latest_user_api_key
 from .security import AesGcmCipher
-from .state_store import StateStore
+from .state_store import StateStore, UserScopedState
 
 if TYPE_CHECKING:
     from .runner import RunnerFactories
@@ -59,6 +63,14 @@ MAX_INTERVAL_MINUTES = 1440
 COORDINATOR_INTERVAL_SECONDS = 60
 MAX_PAGES_PER_TICK = 10
 SEARCH_METADATA_PATH = "/api/search/metadata"
+# When failed work is tried again, counted from its first failure. After the
+# last time it waits for a scan that starts for another reason.
+RETRY_AFTER = (
+    timedelta(minutes=1),
+    timedelta(hours=1),
+    timedelta(hours=4),
+    timedelta(hours=12),
+)
 
 
 def clamp_interval(value: int) -> int:
@@ -95,16 +107,36 @@ def _iso(value: datetime) -> str:
     return value.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def _parse_utc(value: str) -> datetime:
+    moment = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    return moment if moment.tzinfo is not None else moment.replace(tzinfo=UTC)
+
+
 def _is_due(last_run_at: str | None, interval_minutes: int, now: datetime) -> bool:
     if last_run_at is None:
         return True
     try:
-        last = datetime.fromisoformat(last_run_at.replace("Z", "+00:00"))
+        last = _parse_utc(last_run_at)
     except ValueError:
         return True
-    if last.tzinfo is None:
-        last = last.replace(tzinfo=UTC)
     return (now - last) >= timedelta(minutes=interval_minutes)
+
+
+def _retry_is_due(scoped: UserScopedState, now: datetime) -> bool:
+    """Return whether failed work waits for a scan.
+
+    Any scan that starts uses up the retry times before it, because it looks at
+    every asset without a result.
+    """
+    last_start, failures = scoped.scan_failures()
+    if last_start is None:
+        return False
+    started = _parse_utc(last_start)
+    return any(
+        started < _parse_utc(failed_at) + wait <= now
+        for failed_at in failures
+        for wait in RETRY_AFTER
+    )
 
 
 def _dispatch_scan(
@@ -229,8 +261,8 @@ def run_user_tick(
     Decrypts the user's stored API key, walks ``/api/search/metadata``
     pages until exhausted or until ``max_pages`` is reached, and
     dispatches a scan if there is an asset that is neither remembered
-    from the last tick nor analysed yet. The API key is rebound to
-    ``None`` in the ``finally`` block.
+    from the last tick nor analysed yet, or if failed work is due again.
+    The API key is rebound to ``None`` in the ``finally`` block.
     """
     moment = now or _now_utc()
     now_iso = _iso(moment)
@@ -305,7 +337,9 @@ def run_user_tick(
             )
 
         # Pages left over at the cap may hold new assets; the scan looks at all.
-        if status == "ok" and (new_ids or page is not None):
+        if status == "ok" and (
+            new_ids or page is not None or _retry_is_due(scoped, moment)
+        ):
             if dispatch is not None:
                 submitted_run_id = dispatch(store, user_id)
             else:
