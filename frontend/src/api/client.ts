@@ -336,6 +336,7 @@ export interface ScanAction {
   action_name: string;
   asset_id: string;
   success: boolean | null;
+  dry_run?: boolean;
   error_code: string | null;
 }
 

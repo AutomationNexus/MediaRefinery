@@ -33,6 +33,7 @@ const en: Record<string, string> = {
   "wizard.welcome.title": "Welcome",
   "wizard.welcome.body":
     "MediaRefinery sorts your Immich library into categories you control. " +
+    "It changes nothing in Immich: this version only records what it would do. " +
     "It runs entirely on your server. Classifier models are downloaded on demand and you accept each licence before install.",
   "wizard.welcome.consent": "I have read the above and accept the project terms.",
   "wizard.bootstrap.title": "Record your acceptance",
@@ -66,7 +67,7 @@ const en: Record<string, string> = {
     "MediaRefinery could not validate that key. Check the key and its Immich permissions.",
   "wizard.scan.title": "Run a first scan",
   "wizard.scan.body":
-    "The first scan runs in dry-run mode and writes nothing to Immich. You can review results before enabling real actions.",
+    "A scan sorts your assets into your categories and lists the matching actions. It changes nothing in Immich: this version only records what it would do.",
   "wizard.scan.action": "Start dry-run scan",
   "wizard.scan.starting": "Starting…",
   "wizard.scan.started": "Scan started — run #{run_id}.",
@@ -172,7 +173,7 @@ const en: Record<string, string> = {
 
   "dashboard.reclassify.title": "Active model has changed",
   "dashboard.reclassify.body":
-    "A new classifier is active. Re-scan to apply it to your library.",
+    "A new classifier is active. Re-scan to sort your library with it. Nothing changes in Immich: this version only records what it would do.",
   "dashboard.reclassify.action": "Start re-scan",
   "dashboard.reclassify.starting": "Starting…",
   "dashboard.reclassify.started": "Re-scan started — run #{run_id}.",
@@ -188,9 +189,9 @@ const en: Record<string, string> = {
   "runs.undo": "Undo",
   "runs.undo.confirm.title": "Undo run #{run_id}?",
   "runs.undo.confirm.body":
-    "This marks every successful action in this run as reverted in the audit log. Locked Folder moves are reverted via Immich; tag and album writes are not auto-rolled-back at the source.",
+    "Undo only changes the MediaRefinery record; nothing is changed in Immich.",
   "runs.undo.confirm": "Undo",
-  "runs.undo.done": "Reverted {n} action(s).",
+  "runs.undo.done": "Reverted {n} action(s) in the MediaRefinery record.",
   "runs.detail.title": "Run #{run_id}",
   "runs.detail.back": "← Back to runs",
   "runs.detail.col.action": "Action",
@@ -199,7 +200,7 @@ const en: Record<string, string> = {
   "runs.detail.col.error": "Error",
   "runs.detail.outcome.ok": "ok",
   "runs.detail.outcome.fail": "failed",
-  "runs.detail.outcome.dry": "dry-run",
+  "runs.detail.outcome.dry": "only recorded",
   "runs.detail.empty": "This run recorded no actions.",
   "runs.detail.error.auth_failed":
     "Immich did not accept the API key. Store a new key in the settings.",
@@ -249,7 +250,7 @@ const en: Record<string, string> = {
 
   "settings.unlock.title": "Reverse Locked Folder moves",
   "settings.unlock.body":
-    "Runs that moved assets into your Immich Locked Folder are listed below. Reversing requires your Immich Locked Folder PIN; the PIN is sent only for this request and is never stored.",
+    "This version only records what it would do, so its scans move nothing into your Immich Locked Folder. Runs that list such moves are shown below. Reversing requires your Immich Locked Folder PIN; the PIN is sent only for this request and is never stored.",
   "settings.unlock.empty": "No completed runs include Locked Folder moves.",
   "settings.unlock.run_label": "Run #{run_id}",
   "settings.unlock.action": "Reverse Locked-Folder moves",
@@ -270,7 +271,7 @@ const en: Record<string, string> = {
 
   "settings.auto_scan.title": "Auto-scan on upload",
   "settings.auto_scan.body":
-    "MediaRefinery polls Immich on a schedule and starts a scan when new assets arrive. Immich does not expose outbound webhooks, so this is the closest we get to scan-on-upload.",
+    "MediaRefinery polls Immich on a schedule and starts a scan when new assets arrive. Immich does not expose outbound webhooks, so this is the closest we get to scan-on-upload. These scans change nothing in Immich either: this version only records what it would do.",
   "settings.auto_scan.toggle": "Enable scheduled polling",
   "settings.auto_scan.interval": "Poll every",
   "settings.auto_scan.interval.minutes": "{n} minutes",

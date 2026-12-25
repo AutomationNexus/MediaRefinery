@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import RunDetail from "../pages/dashboard/RunDetail";
 
-function renderRun(summary_json: string | null) {
+function renderRun(summary_json: string | null, actions: unknown[] = []) {
   vi.stubGlobal(
     "fetch",
     vi.fn(async () =>
@@ -13,7 +13,7 @@ function renderRun(summary_json: string | null) {
           started_at: null,
           ended_at: null,
           summary_json,
-          actions: [],
+          actions,
         }),
         { status: 200 },
       ),
@@ -27,6 +27,16 @@ afterEach(() => {
 });
 
 describe("Run detail", () => {
+  it("does not call an action done that was only recorded", async () => {
+    const action = { action_name: "add_tag", success: true, error_code: null };
+    renderRun(null, [
+      { ...action, asset_id: "a1", dry_run: true },
+      { ...action, asset_id: "a2", dry_run: false },
+    ]);
+    expect(await screen.findByRole("row", { name: /a1 only recorded/ })).toBeInTheDocument();
+    expect(screen.getByRole("row", { name: /a2 ok/ })).toBeInTheDocument();
+  });
+
   it.each([
     ['{"error": "immich_auth_failed"}', /did not accept the API key/],
     ['{"error_code": "interrupted"}', /run was interrupted/],
