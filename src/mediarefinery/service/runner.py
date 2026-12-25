@@ -226,6 +226,10 @@ def default_factories() -> RunnerFactories:
     )
 
 
+class _ServiceStopping(Exception):
+    """Ends a scan because the service stops."""
+
+
 class _SkipAnalysedAssets:
     """Lets the scanner skip assets already analysed with the active model."""
 
@@ -293,6 +297,8 @@ def make_real_runner(
             review_queue_counts: dict[str, int] = {}
 
             for asset in scanner.iter_candidates():
+                if store.stopping.is_set():
+                    raise _ServiceStopping
                 try:
                     outcome = _classify_asset(
                         asset,
@@ -453,10 +459,20 @@ def make_real_runner(
                 ),
             )
         except Exception as exc:
-            log.exception(
-                "real scan runner failed",
-                extra={"user_id": user_id, "run_id": run_id},
-            )
+            stopping = store.stopping.is_set()
+            if stopping:
+                log.info(
+                    "scan stopped with the service",
+                    extra={"user_id": user_id, "run_id": run_id},
+                )
+                run = scoped.get_run(run_id)
+                if run is None or run["status"] != "running":
+                    return
+            else:
+                log.exception(
+                    "real scan runner failed",
+                    extra={"user_id": user_id, "run_id": run_id},
+                )
             scoped.write_audit(action="scan.failed", run_id=run_id)
             scoped.finish_run(
                 run_id,
@@ -468,7 +484,9 @@ def make_real_runner(
                         "actions": action_count,
                         "dry_run": dry_run,
                         "model_sha256": active_sha,
-                        "error_code": _run_error_code(exc),
+                        "error_code": "interrupted"
+                        if stopping
+                        else _run_error_code(exc),
                     },
                     sort_keys=True,
                 ),

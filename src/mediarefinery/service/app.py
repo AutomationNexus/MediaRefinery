@@ -17,6 +17,7 @@ from .. import __version__
 from . import auto_scan as _auto_scan
 from . import model_catalog as _catalog
 from . import production as _production
+from . import scheduler as _scheduler
 from .classifier_cache import ClassifierSessionCache
 from .config import ServiceConfig, load_service_config, warn_if_exposed
 from .security import (
@@ -150,6 +151,7 @@ def create_app(
         finally:
             if app.state.auto_scan_scheduler is not None:
                 app.state.auto_scan_scheduler.shutdown(wait=False)
+            _scheduler.stop_scans(store)
             immich_client.close()
             store.close()
 

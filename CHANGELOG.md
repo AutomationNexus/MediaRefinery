@@ -14,7 +14,7 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) an
 
 - A state database written by a newer release is refused with a clear message and stays unchanged.
 - The service uses one database connection per thread.
-- A scan cut off by a restart is marked as failed at the next start (`error_code` `interrupted` in its summary), so a new scan can start.
+- A scan cut off by a restart is marked as failed at the next start (`error_code` `interrupted` in its summary), so a new scan can start. When the service stops, it waits up to 5 seconds for a running scan to end after its current asset, and stores the same result.
 - The limit of 24 scans per user and day counts now. The day is the UTC day, and automatic and failed scans count too. Two start requests at the same moment start one scan.
 - An error from Immich for one asset no longer ends the scan. It is recorded and counted in `errors`, and the scan goes on. The scan stops when Immich rejects the API key or after 20 such errors in a row. The summary of a failed run has a short `error_code`, for example `immich_auth_failed` or `immich_unavailable`.
 - Auto-scan starts a scan only when Immich has an asset that is not analysed yet, and that scan skips assets already analysed with the same checksum and model. It asks by upload time, so an old photo uploaded today is found. A refused scan is tried again at the next poll. After a failed or interrupted scan, or an error for one asset, up to four more scans try again within about 12 hours. A scan started by hand still looks at every asset.

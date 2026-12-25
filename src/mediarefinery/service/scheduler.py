@@ -20,16 +20,25 @@ from __future__ import annotations
 
 import json
 import logging
+import sqlite3
 import threading
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from weakref import WeakKeyDictionary, WeakSet
 
 from .state_store import StateStore
 
 log = logging.getLogger("mediarefinery.service.scheduler")
 
 DEFAULT_DAILY_QUOTA = 24
+# Shorter than the 10 seconds Docker waits before it kills a container.
+STOP_TIMEOUT_SECONDS = 5.0
+
+_scan_threads: WeakKeyDictionary[StateStore, WeakSet[threading.Thread]] = (
+    WeakKeyDictionary()
+)
 
 
 class ScanRejected(RuntimeError):
@@ -90,6 +99,8 @@ def submit_scan(
     """
     scoped = store.with_user(user_id)
     with store.write_transaction():
+        if store.stopping.is_set():
+            raise ScanRejected("stopping")
         if scoped.has_active_run():
             raise ScanRejected("concurrency_cap")
         if scoped.runs_started_today(since_iso=_today_start_iso()) >= daily_quota:
@@ -103,7 +114,24 @@ def submit_scan(
         daemon=True,
     )
     thread.start()
+    _scan_threads.setdefault(store, WeakSet()).add(thread)
     return SubmittedScan(run_id=run_id)
+
+
+def stop_scans(store: StateStore) -> None:
+    """End the running scans before the store is closed.
+
+    A scan stops after the asset it works on. One that needs longer than
+    ``STOP_TIMEOUT_SECONDS`` is marked as interrupted here and can no longer store anything
+    once the store is closed.
+    """
+    store.stopping.set()
+    deadline = time.monotonic() + STOP_TIMEOUT_SECONDS
+    threads = list(_scan_threads.get(store, ()))
+    for thread in threads:
+        thread.join(max(0.0, deadline - time.monotonic()))
+    if any(thread.is_alive() for thread in threads):
+        store.fail_interrupted_runs()
 
 
 def _run_and_release(
@@ -114,6 +142,10 @@ def _run_and_release(
 ) -> None:
     try:
         runner(store, user_id, run_id)
+    except sqlite3.ProgrammingError:
+        # The store was closed before this scan could stop; see stop_scans.
+        if not store.stopping.is_set():
+            raise
     finally:
         store.close_thread_connection()
 
@@ -148,8 +180,10 @@ def synthetic_runner(store: StateStore, user_id: str, run_id: int) -> None:
 
 __all__ = [
     "DEFAULT_DAILY_QUOTA",
+    "STOP_TIMEOUT_SECONDS",
     "ScanRejected",
     "SubmittedScan",
+    "stop_scans",
     "submit_scan",
     "synthetic_runner",
 ]

@@ -384,6 +384,8 @@ class StateStore:
         self._connections: dict[threading.Thread, sqlite3.Connection] = {}
         self._connections_lock = threading.Lock()
         self._closed = False
+        # Set when the service stops: scans end early and no new one starts.
+        self.stopping = threading.Event()
 
     @property
     def _conn(self) -> sqlite3.Connection:
@@ -681,10 +683,10 @@ class StateStore:
 
     @_atomic
     def fail_interrupted_runs(self) -> int:
-        """Mark runs left as running by an earlier process as failed.
+        """Mark all runs that are still running as failed.
 
-        Only for the start of the service, when no scan can be running yet.
-        Returns the number of runs changed.
+        Only for the start of the service, when no scan can be running yet, and
+        for its end. Returns the number of runs changed.
         """
         rows = self._conn.execute(
             "SELECT id, user_id FROM runs WHERE status = 'running'"

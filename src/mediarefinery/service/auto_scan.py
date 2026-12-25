@@ -424,6 +424,8 @@ def coordinator_tick(
     rows = store.list_enabled_auto_scan()
     outcomes: list[TickOutcome] = []
     for row in rows:
+        if store.stopping.is_set():
+            break
         interval = clamp_interval(int(row["interval_minutes"]))
         if not _is_due(row["last_run_at"], interval, moment):
             continue
@@ -441,6 +443,8 @@ def coordinator_tick(
                 now=moment,
             )
         except sqlite3.Error:
+            if store.stopping.is_set():
+                break
             log.exception(
                 "auto-scan tick database error",
                 extra={"event": "auto_scan.db_error", "user_id": row["user_id"]},
@@ -450,6 +454,8 @@ def coordinator_tick(
             # One user's failure must not affect others. Re-raise of
             # SystemExit / KeyboardInterrupt is preserved by Python's
             # default behaviour above the bare Exception clause.
+            if store.stopping.is_set():
+                break
             log.exception(
                 "auto-scan tick failed",
                 extra={"event": "auto_scan.tick_failed", "user_id": row["user_id"]},
@@ -473,13 +479,18 @@ def make_coordinator_callable(
         factories = (
             runner_factories_provider() if runner_factories_provider else None
         )
-        coordinator_tick(
-            store=store,
-            cipher=cipher,
-            immich_client=immich_client,
-            base_url=base_url,
-            runner_factories=factories,
-        )
+        try:
+            coordinator_tick(
+                store=store,
+                cipher=cipher,
+                immich_client=immich_client,
+                base_url=base_url,
+                runner_factories=factories,
+            )
+        except sqlite3.ProgrammingError:
+            # The store is closed when the service stops during a tick.
+            if not store.stopping.is_set():
+                raise
 
     return _tick
 
