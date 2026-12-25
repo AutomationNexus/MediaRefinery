@@ -22,6 +22,8 @@ const en: Record<string, string> = {
   "login.session_ended": "Your session has ended. Sign in again.",
 
   "app.retry": "Try again",
+  "app.logout_failed":
+    "Could not sign out. You are still signed in. Try again.",
   "app.no_model": "No model is installed yet. Ask your administrator to install one.",
   "dialog.cancel": "Cancel",
 

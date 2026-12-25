@@ -45,6 +45,7 @@ export default function DashboardPage({ me, onLoggedOut }: Props) {
   const [rescanMessage, setRescanMessage] = useState<string | null>(null);
   const [rescanError, setRescanError] = useState<string | null>(null);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [logoutFailed, setLogoutFailed] = useState(false);
 
   const tabs = ALL_TABS.filter((id) => id !== "models" || me.is_admin);
 
@@ -95,12 +96,15 @@ export default function DashboardPage({ me, onLoggedOut }: Props) {
 
   async function handleLogout() {
     setLoggingOut(true);
+    setLogoutFailed(false);
     try {
       await logout();
     } catch {
-      // even on error we tear down — server-side row is gone or stale
+      setLogoutFailed(true);
+      return;
+    } finally {
+      setLoggingOut(false);
     }
-    setLoggingOut(false);
     onLoggedOut();
   }
 
@@ -128,6 +132,11 @@ export default function DashboardPage({ me, onLoggedOut }: Props) {
       </header>
 
       <div className="mx-auto max-w-5xl px-4 py-6 space-y-6">
+        {logoutFailed && (
+          <p role="alert" className="text-sm text-red-700 dark:text-red-400">
+            {t("app.logout_failed")}
+          </p>
+        )}
         {needsReclassify && (
           <section
             role="status"

@@ -675,8 +675,9 @@ export async function putAutoScan(
 }
 
 export async function logout(): Promise<void> {
-  const r = await csrfFetch("/api/auth/logout", { method: "POST" });
-  if (!r.ok && r.status !== 204) {
+  // No session check here: a 401 means that the user is signed out already.
+  const r = await sendWithCsrf("/api/auth/logout", { method: "POST" });
+  if (!r.ok && r.status !== 401) {
     throw new ApiError(r.status, "generic", `logout failed (${r.status})`);
   }
 }

@@ -46,6 +46,7 @@ export default function App() {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [sessionEnded, setSessionEnded] = useState(false);
+  const [logoutFailed, setLogoutFailed] = useState(false);
 
   // Resolves to false when the server does not see a session.
   const refresh = useCallback(async () => {
@@ -139,10 +140,12 @@ export default function App() {
   // Only an admin may install a model; the wizard would refuse every step.
   if (!modelReady && !snapshot.me.is_admin) {
     const signOut = async () => {
+      setLogoutFailed(false);
       try {
         await logout();
       } catch {
-        // The next load shows whether the session is still there.
+        setLogoutFailed(true);
+        return;
       }
       await refresh();
     };
@@ -151,6 +154,11 @@ export default function App() {
     return (
       <main className="flex min-h-screen flex-col items-center justify-center gap-4 px-4">
         <p className="text-sm">{t("app.no_model")}</p>
+        {logoutFailed && (
+          <p role="alert" className="text-sm text-red-700 dark:text-red-400">
+            {t("app.logout_failed")}
+          </p>
+        )}
         <div className="flex gap-2">
           <button type="button" onClick={refresh} className={button}>
             {t("app.retry")}

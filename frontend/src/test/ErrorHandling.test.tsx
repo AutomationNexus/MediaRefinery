@@ -303,3 +303,40 @@ describe("Sign-in that the browser does not keep", () => {
     expect(screen.queryByText("Signed in.")).not.toBeInTheDocument();
   });
 });
+
+describe("Sign out that fails", () => {
+  it.each([403, 500])("says that the user is still signed in after a %s", async (status) => {
+    answering({ "POST /api/auth/logout": { status } });
+    render(<App />);
+    await userEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/still signed in/);
+  });
+
+  it("says so on the page without a model too", async () => {
+    answering({
+      "GET /api/me": {
+        status: 200,
+        body: { user_id: "u2", email: "bob@x.invalid", name: "Bob", is_admin: false },
+      },
+      "GET /api/models": { status: 200, body: { installed: [] } },
+      "POST /api/auth/logout": { status: 500 },
+    });
+    render(<App />);
+    await userEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/still signed in/);
+  });
+
+  it("counts a 401 as signed out", async () => {
+    const answers = answering();
+    answers["POST /api/auth/logout"] = () => {
+      answers["GET /api/me"] = { status: 401 };
+      return { status: 401 };
+    };
+    render(<App />);
+    await userEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+    expect(
+      await screen.findByRole("heading", { name: "Sign in to MediaRefinery" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/session has ended/)).not.toBeInTheDocument();
+  });
+});
