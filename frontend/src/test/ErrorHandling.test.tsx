@@ -340,3 +340,17 @@ describe("Sign out that fails", () => {
     expect(screen.queryByText(/session has ended/)).not.toBeInTheDocument();
   });
 });
+
+describe("Ended session notice", () => {
+  it("says that unsaved changes are lost", async () => {
+    const answers = answering();
+    answers["GET /api/scans"] = () => {
+      answers["GET /api/me"] = { status: 401 };
+      return { status: 401 };
+    };
+    render(<App />);
+    expect(await screen.findByText(/session has ended/)).toHaveTextContent(
+      /Unsaved changes are lost/,
+    );
+  });
+});

@@ -19,7 +19,7 @@ const en: Record<string, string> = {
     "The browser did not keep the sign-in. Open this page under its https (public) address, allow cookies, and sign in again.",
   "login.success": "Signed in.",
 
-  "login.session_ended": "Your session has ended. Sign in again.",
+  "login.session_ended": "Your session has ended. Unsaved changes are lost. Sign in again.",
 
   "app.retry": "Try again",
   "app.logout_failed":
