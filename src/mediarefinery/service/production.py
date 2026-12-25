@@ -26,6 +26,8 @@ ImmichClientFactory = Callable[[str], ImmichClient]
 class MissingUserApiKey(RuntimeError):
     """Raised when a real scan is requested before the user stores an API key."""
 
+    run_error_code = "immich_missing_api_key"
+
 
 class ApiKeyValidationError(RuntimeError):
     """Raised when Immich rejects or cannot validate a submitted API key."""

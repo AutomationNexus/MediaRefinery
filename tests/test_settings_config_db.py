@@ -154,15 +154,19 @@ def test_set_data_dir_override(tmp_path):
         config_db_mod.set_data_dir_override(None)
 
 
-def test_admin_config_router_get_and_patch(tmp_path, monkeypatch):
-    """Admin system settings API reads and writes config.db."""
+CONFIG_URL = "/api/admin/config"
+
+
+@pytest.fixture
+def config_client(tmp_path):
+    """Client of an app whose settings are the seeded defaults."""
     pytest.importorskip("fastapi")
     from fastapi.testclient import TestClient
 
-    from mediarefinery.service.app import API_PREFIX, create_app
+    from mediarefinery.service.app import create_app
     from mediarefinery.service.config import ServiceConfig
 
-    ensure_config_db_seeded(tmp_path).bulk_upsert(default_nested_config())
+    ensure_config_db_seeded(tmp_path)
     cfg = ServiceConfig(
         immich_base_url="http://immich:2283",
         base_url="http://localhost:8080",
@@ -174,25 +178,130 @@ def test_admin_config_router_get_and_patch(tmp_path, monkeypatch):
         cookie_secure=False,
         demo_mode=True,
     )
-    app = create_app(config=cfg)
-    app.state.system_config_nested = load_nested_system_config(tmp_path)
+    with TestClient(create_app(config=cfg)) as client:
+        yield client
 
-    with TestClient(app) as client:
-        get_resp = client.get(f"{API_PREFIX}/admin/config")
-        assert get_resp.status_code == 200
-        assert "immich_base_url" in get_resp.json()
 
-        # Patch requires admin — demo login flow seeds admin on first user.
-        login = client.post(
-            f"{API_PREFIX}/auth/login",
-            json={"email": "admin@example.com", "password": "secret"},
-        )
-        if login.status_code == 200:
-            csrf = client.cookies.get("mr_csrf", "")
-            patch = client.patch(
-                f"{API_PREFIX}/admin/config/base_url",
-                json={"value": "https://mr.example.com"},
-                headers={"X-CSRF-Token": csrf},
-            )
-            if patch.status_code == 200:
-                assert patch.json()["value"] == "https://mr.example.com"
+def _sign_in(client, *, admin: bool) -> dict[str, str]:
+    login = client.post(
+        "/api/auth/login", json={"email": "admin@example.com", "password": "secret"}
+    )
+    assert login.status_code == 200
+    conn = client.app.state.store._conn
+    conn.execute("UPDATE users SET is_admin = ?", (int(admin),))
+    conn.commit()
+    return {"X-CSRF-Token": client.cookies["mr_csrf"]}
+
+
+def test_only_an_admin_reads_the_system_settings(config_client):
+    """Settings are closed without a login and for a normal user."""
+    assert config_client.get(CONFIG_URL).status_code == 401
+    _sign_in(config_client, admin=False)
+    assert config_client.get(CONFIG_URL).status_code == 403
+    _sign_in(config_client, admin=True)
+    answer = config_client.get(CONFIG_URL)
+    assert answer.status_code == 200
+    assert answer.json()["immich_base_url"] == "http://immich:2283"
+
+
+def test_changing_a_setting_needs_an_admin_and_the_csrf_token(config_client, tmp_path):
+    """A change without the token or by a normal user is refused."""
+    url = f"{CONFIG_URL}/login_rate_per_min"
+    body = {"value": 9}
+    headers = _sign_in(config_client, admin=False)
+    assert config_client.patch(url, json=body, headers=headers).status_code == 403
+    headers = _sign_in(config_client, admin=True)
+    assert config_client.patch(url, json=body).status_code == 403
+    assert load_nested_system_config(tmp_path)["system"]["login_rate_per_min"] == 5
+
+    answer = config_client.patch(url, json=body, headers=headers)
+    assert answer.status_code == 200
+    assert answer.json() == {
+        "key": "login_rate_per_min",
+        "value": 9,
+        "restart_required": True,
+    }
+    assert load_nested_system_config(tmp_path)["system"]["login_rate_per_min"] == 9
+    assert config_client.get(CONFIG_URL).json()["login_rate_per_min"] == 9
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("immich_base_url", "https://immich.example.com"),
+        ("base_url", "http://localhost:8080"),
+        ("trusted_proxies", ""),
+        ("auto_scan_enabled", False),
+        ("media_sampling.enabled", True),
+        ("media_sampling.max_frames", 5),
+        ("ocr.max_text_chars", 100),
+    ],
+)
+def test_known_settings_are_accepted(config_client, tmp_path, key, value):
+    """The keys of the settings panel can be changed."""
+    headers = _sign_in(config_client, admin=True)
+    answer = config_client.patch(
+        f"{CONFIG_URL}/{key}", json={"value": value}, headers=headers
+    )
+    assert answer.status_code == 200, answer.text
+    assert ensure_config_db_seeded(tmp_path).get(f"system.{key}") == value
+    load_system_config(tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("demo_mode", False),
+        ("media_sampling.ffmpeg_path", "ffmpeg"),
+        ("media_sampling.temp_dir", "frames"),
+        ("media_sampling", {"enabled": True}),
+        ("ocr", {}),
+        ("bind_port", 8080),
+        ("unknown", "x"),
+        ("immich_base_url", ""),
+        ("immich_base_url", "immich:2283"),
+        ("immich_base_url", "http://"),
+        ("immich_base_url", "http://immich:port"),
+        ("base_url", None),
+        ("trusted_proxies", ["10.0.0.1"]),
+        ("auto_scan_enabled", "false"),
+        ("auto_scan_enabled", 1),
+        ("login_rate_per_min", True),
+        ("login_rate_per_min", "5"),
+        ("login_rate_per_min", 0),
+        ("login_rate_per_min", 2.5),
+        ("session_ttl_seconds", 10**15),
+    ],
+)
+def test_other_settings_and_wrong_values_are_refused(config_client, tmp_path, key, value):
+    """An unknown key, a protected key or a wrong value changes nothing."""
+    headers = _sign_in(config_client, admin=True)
+    before = load_nested_system_config(tmp_path)
+    answer = config_client.patch(
+        f"{CONFIG_URL}/{key}", json={"value": value}, headers=headers
+    )
+    assert answer.status_code == 422, answer.text
+    assert load_nested_system_config(tmp_path) == before
+
+
+def test_a_change_without_a_value_is_refused(config_client):
+    """The body needs the field value."""
+    headers = _sign_in(config_client, admin=True)
+    answer = config_client.patch(f"{CONFIG_URL}/base_url", json={}, headers=headers)
+    assert answer.status_code == 422
+
+
+def test_stored_settings_that_cannot_be_patched_still_load(tmp_path):
+    """An install that already holds such keys starts and keeps them."""
+    ensure_config_db_seeded(tmp_path).bulk_upsert(
+        {
+            "system": {
+                "demo_mode": True,
+                "old_key": "x",
+                "media_sampling": {"ffmpeg_path": "/usr/bin/ffmpeg"},
+            }
+        }
+    )
+    cfg = load_system_config(tmp_path)
+    assert cfg.demo_mode is True
+    assert cfg.media_sampling.ffmpeg_path == "/usr/bin/ffmpeg"

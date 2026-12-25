@@ -12,15 +12,14 @@
 //     backend require_csrf dependency).
 
 export interface LoginPayload {
-  immich_url: string;
-  username: string;
+  email: string;
   password: string;
 }
 
 export class ApiError extends Error {
   constructor(
     public readonly status: number,
-    public readonly code: "invalid" | "unreachable" | "generic",
+    public readonly code: "invalid" | "unreachable" | "upstream" | "limited" | "generic",
     message: string,
   ) {
     super(message);
@@ -54,12 +53,61 @@ export async function login(payload: LoginPayload): Promise<void> {
   if (resp.status === 401 || resp.status === 400) {
     throw new ApiError(resp.status, "invalid", "invalid credentials");
   }
+  if (resp.status === 502) {
+    throw new ApiError(resp.status, "upstream", "immich unreachable");
+  }
+  if (resp.status === 429) {
+    throw new ApiError(resp.status, "limited", "too many attempts");
+  }
   throw new ApiError(resp.status, "generic", `unexpected status ${resp.status}`);
 }
 
 export function csrfHeader(): Record<string, string> {
   const token = readCookie("mr_csrf");
   return token ? { "X-CSRF-Token": token } : {};
+}
+
+// The app shell registers here to go back to the sign-in when the server
+// no longer accepts the session.
+let sessionExpiredListener: (() => void) | null = null;
+
+export function onSessionExpired(listener: () => void): () => void {
+  sessionExpiredListener = listener;
+  return () => {
+    if (sessionExpiredListener === listener) sessionExpiredListener = null;
+  };
+}
+
+// One refused request does not have to mean an ended session, so ask the
+// server once more before the user is sent away.
+let sessionCheck: Promise<void> | null = null;
+
+async function confirmSessionEnded(): Promise<void> {
+  try {
+    if ((await getMe()) === null) sessionExpiredListener?.();
+  } catch {
+    // No answer about the session: the caller shows its own error.
+  } finally {
+    sessionCheck = null;
+  }
+}
+
+function checkSession(resp: Response): Response {
+  if (resp.status === 401) sessionCheck ??= confirmSessionEnded();
+  return resp;
+}
+
+async function sessionFetch(url: string, init: RequestInit): Promise<Response> {
+  return checkSession(await fetch(url, init));
+}
+
+async function errorDetail(resp: Response): Promise<string | null> {
+  try {
+    const body = (await resp.json()) as { detail?: unknown };
+    return typeof body.detail === "string" ? body.detail : null;
+  } catch {
+    return null;
+  }
 }
 
 // Single state-changing fetch wrapper. Always credentials:include, always
@@ -69,6 +117,10 @@ export async function csrfFetch(
   url: string,
   init: RequestInit = {},
 ): Promise<Response> {
+  return checkSession(await sendWithCsrf(url, init));
+}
+
+async function sendWithCsrf(url: string, init: RequestInit): Promise<Response> {
   const headers = new Headers(init.headers);
   if (init.body !== undefined && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
@@ -135,7 +187,7 @@ export interface CatalogModel {
 }
 
 export async function getCatalog(): Promise<CatalogModel[]> {
-  const r = await fetch("/api/models/catalog", { credentials: "include" });
+  const r = await sessionFetch("/api/models/catalog", { credentials: "include" });
   if (!r.ok) throw new ApiError(r.status, "generic", `catalog failed (${r.status})`);
   const data = (await r.json()) as { models: CatalogModel[] };
   return data.models;
@@ -154,7 +206,7 @@ export interface InstalledModel {
 }
 
 export async function getInstalledModels(): Promise<InstalledModel[]> {
-  const r = await fetch("/api/models", { credentials: "include" });
+  const r = await sessionFetch("/api/models", { credentials: "include" });
   if (!r.ok) throw new ApiError(r.status, "generic", `models failed (${r.status})`);
   const data = (await r.json()) as { installed: InstalledModel[] };
   return data.installed;
@@ -220,7 +272,7 @@ export interface ApiKeyStatus {
 }
 
 export async function getApiKeyStatus(): Promise<ApiKeyStatus> {
-  const r = await fetch("/api/me/api-key", { credentials: "include" });
+  const r = await sessionFetch("/api/me/api-key", { credentials: "include" });
   if (!r.ok) throw new ApiError(r.status, "generic", `api key list failed (${r.status})`);
   const data = (await r.json()) as Partial<ApiKeyStatus> & {
     api_keys: ApiKeySummary[];
@@ -245,7 +297,8 @@ export async function storeApiKey(
     body: JSON.stringify({ api_key: apiKey, label, validate_api_key: validate }),
   });
   if (!r.ok) {
-    throw new ApiError(r.status, "generic", `api key store failed (${r.status})`);
+    const detail = await errorDetail(r);
+    throw new ApiError(r.status, "generic", detail ?? `api key store failed (${r.status})`);
   }
 }
 
@@ -257,17 +310,11 @@ export interface ScanResponse {
 export async function startScan(): Promise<ScanResponse> {
   const r = await csrfFetch("/api/scans", { method: "POST" });
   if (!r.ok) {
-    if (r.status === 409) {
-      try {
-        const body = (await r.json()) as { detail?: string };
-        if (body.detail === "api_key_required") {
-          throw new ApiError(r.status, "generic", "Immich API key required");
-        }
-      } catch (err) {
-        if (err instanceof ApiError) throw err;
-      }
+    const detail = await errorDetail(r);
+    if (detail === "api_key_required") {
+      throw new ApiError(r.status, "generic", "Immich API key required");
     }
-    throw new ApiError(r.status, "generic", `scan failed (${r.status})`);
+    throw new ApiError(r.status, "generic", detail ?? `scan failed (${r.status})`);
   }
   return (await r.json()) as ScanResponse;
 }
@@ -280,7 +327,7 @@ export interface ScanSummary {
 }
 
 export async function listScans(): Promise<ScanSummary[]> {
-  const r = await fetch("/api/scans", { credentials: "include" });
+  const r = await sessionFetch("/api/scans", { credentials: "include" });
   if (!r.ok) throw new ApiError(r.status, "generic", `list scans failed (${r.status})`);
   const data = (await r.json()) as { scans: ScanSummary[] };
   return data.scans;
@@ -290,6 +337,7 @@ export interface ScanAction {
   action_name: string;
   asset_id: string;
   success: boolean | null;
+  dry_run?: boolean;
   error_code: string | null;
 }
 
@@ -299,7 +347,7 @@ export interface ScanDetail extends ScanSummary {
 }
 
 export async function getScan(runId: number): Promise<ScanDetail> {
-  const r = await fetch(`/api/scans/${runId}`, { credentials: "include" });
+  const r = await sessionFetch(`/api/scans/${runId}`, { credentials: "include" });
   if (!r.ok) throw new ApiError(r.status, "generic", `get scan failed (${r.status})`);
   return (await r.json()) as ScanDetail;
 }
@@ -320,7 +368,7 @@ export interface AuditEntry {
 }
 
 export async function listAudit(): Promise<AuditEntry[]> {
-  const r = await fetch("/api/audit", { credentials: "include" });
+  const r = await sessionFetch("/api/audit", { credentials: "include" });
   if (!r.ok) throw new ApiError(r.status, "generic", `audit failed (${r.status})`);
   const data = (await r.json()) as { entries: AuditEntry[] };
   return data.entries;
@@ -334,7 +382,7 @@ export interface CategoriesResponse {
 }
 
 export async function getCategories(): Promise<CategoriesResponse> {
-  const r = await fetch("/api/me/categories", { credentials: "include" });
+  const r = await sessionFetch("/api/me/categories", { credentials: "include" });
   if (!r.ok) throw new ApiError(r.status, "generic", `categories failed (${r.status})`);
   return (await r.json()) as CategoriesResponse;
 }
@@ -350,7 +398,7 @@ export async function putCategories(
 }
 
 export async function getPolicies(): Promise<Record<string, unknown>> {
-  const r = await fetch("/api/me/policies", { credentials: "include" });
+  const r = await sessionFetch("/api/me/policies", { credentials: "include" });
   if (!r.ok) throw new ApiError(r.status, "generic", `policies failed (${r.status})`);
   const data = (await r.json()) as { policies: Record<string, unknown> };
   return data.policies;
@@ -427,7 +475,7 @@ export async function listAssets(
   if (filters.q) params.set("q", filters.q);
   if (filters.search_mode) params.set("search_mode", filters.search_mode);
   const qs = params.toString() ? `?${params.toString()}` : "";
-  const r = await fetch(`/api/me/assets${qs}`, { credentials: "include" });
+  const r = await sessionFetch(`/api/me/assets${qs}`, { credentials: "include" });
   if (!r.ok) throw new ApiError(r.status, "generic", `assets failed (${r.status})`);
   return (await r.json()) as AssetListResponse;
 }
@@ -436,7 +484,7 @@ export async function getAssetDetail(assetId: string): Promise<{
   asset_id: string;
   analysis: Record<string, unknown>;
 }> {
-  const r = await fetch(`/api/me/assets/${encodeURIComponent(assetId)}`, {
+  const r = await sessionFetch(`/api/me/assets/${encodeURIComponent(assetId)}`, {
     credentials: "include",
   });
   if (!r.ok) throw new ApiError(r.status, "generic", `asset detail failed (${r.status})`);
@@ -476,7 +524,7 @@ export interface EventDetailResponse {
 }
 
 export async function listEventGroups(): Promise<EventGroup[]> {
-  const r = await fetch("/api/me/events", { credentials: "include" });
+  const r = await sessionFetch("/api/me/events", { credentials: "include" });
   if (!r.ok) throw new ApiError(r.status, "generic", `events failed (${r.status})`);
   const data = (await r.json()) as { events: EventGroup[] };
   return data.events;
@@ -489,7 +537,7 @@ export async function getEventGroup(
   const params = new URLSearchParams();
   if (cursor) params.set("cursor", cursor);
   const qs = params.toString() ? `?${params.toString()}` : "";
-  const r = await fetch(`/api/me/events/${encodeURIComponent(eventId)}${qs}`, {
+  const r = await sessionFetch(`/api/me/events/${encodeURIComponent(eventId)}${qs}`, {
     credentials: "include",
   });
   if (!r.ok) throw new ApiError(r.status, "generic", `event detail failed (${r.status})`);
@@ -574,13 +622,18 @@ export async function unlockLockedFolder(
   runId: number,
   pin: string,
 ): Promise<UnlockResponse> {
-  const r = await csrfFetch("/api/me/locked-folder/unlock", {
+  const r = await sendWithCsrf("/api/me/locked-folder/unlock", {
     method: "POST",
     body: JSON.stringify({ run_id: runId, pin }),
   });
   if (!r.ok) {
     let code: "pin" | "empty" | "upstream" | "notfound" | "generic" = "generic";
-    if (r.status === 401) code = "pin";
+    if (r.status === 401) {
+      // A wrong PIN is a 401 too; only the other reasons end the session.
+      const detail = await errorDetail(r);
+      if (detail === null || detail === "invalid pin") code = "pin";
+      else checkSession(r);
+    }
     else if (r.status === 400) code = "empty";
     else if (r.status === 502) code = "upstream";
     else if (r.status === 404) code = "notfound";
@@ -605,7 +658,7 @@ export interface AutoScanSettings {
 }
 
 export async function getAutoScan(): Promise<AutoScanSettings> {
-  const r = await fetch("/api/me/auto-scan", { credentials: "include" });
+  const r = await sessionFetch("/api/me/auto-scan", { credentials: "include" });
   if (!r.ok) throw new ApiError(r.status, "generic", `auto-scan failed (${r.status})`);
   return (await r.json()) as AutoScanSettings;
 }
@@ -623,8 +676,9 @@ export async function putAutoScan(
 }
 
 export async function logout(): Promise<void> {
-  const r = await csrfFetch("/api/auth/logout", { method: "POST" });
-  if (!r.ok && r.status !== 204) {
+  // No session check here: a 401 means that the user is signed out already.
+  const r = await sendWithCsrf("/api/auth/logout", { method: "POST" });
+  if (!r.ok && r.status !== 401) {
     throw new ApiError(r.status, "generic", `logout failed (${r.status})`);
   }
 }
@@ -654,7 +708,7 @@ export interface SystemConfig {
 }
 
 export async function getSystemConfig(): Promise<SystemConfig> {
-  const r = await fetch("/api/admin/config", { credentials: "include" });
+  const r = await sessionFetch("/api/admin/config", { credentials: "include" });
   if (!r.ok) {
     throw new ApiError(r.status, "generic", `system config failed (${r.status})`);
   }
@@ -664,12 +718,15 @@ export async function getSystemConfig(): Promise<SystemConfig> {
 export async function patchSystemConfig(
   keyPath: string,
   value: unknown,
-): Promise<void> {
+): Promise<{ restartRequired: boolean }> {
   const r = await csrfFetch(`/api/admin/config/${encodeURIComponent(keyPath)}`, {
     method: "PATCH",
     body: JSON.stringify({ value }),
   });
   if (!r.ok) {
-    throw new ApiError(r.status, "generic", `patch system config (${r.status})`);
+    const detail = await errorDetail(r);
+    throw new ApiError(r.status, "generic", detail ?? `patch system config (${r.status})`);
   }
+  const data = (await r.json()) as { restart_required?: boolean };
+  return { restartRequired: data.restart_required === true };
 }

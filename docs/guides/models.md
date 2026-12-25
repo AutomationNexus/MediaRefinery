@@ -6,7 +6,7 @@ MediaRefinery does not ship model weights. Models are installed on demand by an 
 
 | Slot | Purpose |
 |------|---------|
-| `primary_safety` | Main classifier used during scans. A primary classifier is required for real scans. |
+| `primary_safety` | Main classifier used during scans. Without an active primary classifier no scan starts. |
 | `ocr` | Optional local OCR bundle. Extracted text is stored as derived metadata. |
 | `adult_subtype` | Optional admin-supplied ONNX profile for review-only subtype queues. |
 | `semantic_embedding` | Reserved for future local embedding models. |
@@ -43,6 +43,8 @@ Partial downloads are cleaned up on failure.
 The primary classifier is used for image previews and, when enabled, sampled video/GIF frames.
 
 The curated AdamCodd NSFW entries are binary SFW/NSFW models. They do not provide detailed adult subtype labels. Do not infer detailed labels from a binary model.
+
+The confidence of a result is always between 0 and 1. Models that give raw scores are marked in the catalog, and their scores are scaled so that they add up to 1. A model with a single raw score gets a value of its own between 0 and 1. Results stored by an older release keep their old values until you start a scan by hand; an auto-scan skips assets that did not change.
 
 ## OCR
 
@@ -101,9 +103,9 @@ Example payload shape:
 }
 ```
 
-Registration copies the model into managed storage, computes SHA256, and activates the `adult_subtype` slot. Unknown outputs fail closed. Low-confidence top labels enter `review_needed`.
+Registration copies the model into managed storage, computes SHA256, and activates the `adult_subtype` slot. Outputs outside 0 to 1 are treated as raw scores and scaled to values that add up to 1. Unknown outputs fail closed. Low-confidence top labels enter `review_needed`.
 
-Subtype labels do not trigger automatic policy actions. They are review signals attached to assets that the primary classifier has already marked sensitive.
+Subtype labels do not select a policy action. They are review signals attached to assets that the primary classifier has already marked sensitive.
 
 ## Uninstalling
 

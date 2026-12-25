@@ -2,7 +2,8 @@
 #   docker compose -f templates/docker-compose.example.yml up --build mediarefinery
 #
 # System settings (Immich URL, base URL, etc.) live in config.db on the /data
-# volume — set them after first boot via the dashboard or import-yaml.
+# volume. Set the Immich URL on the server before the first sign-in, the rest
+# in the dashboard.
 # See docs/getting-started/installation.md and docs/admin/configuration.md.
 
 services:

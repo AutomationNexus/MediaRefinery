@@ -10,11 +10,13 @@ import {
   uninstallModel,
 } from "../../api/client";
 import { t } from "../../lib/i18n";
+import ConfirmDialog from "./ConfirmDialog";
 
 export default function ModelsTab() {
   const [installed, setInstalled] = useState<InstalledModel[] | null>(null);
   const [catalog, setCatalog] = useState<CatalogModel[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [dialogError, setDialogError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | number | null>(null);
 
   const [installTarget, setInstallTarget] = useState<CatalogModel | null>(null);
@@ -51,6 +53,7 @@ export default function ModelsTab() {
 
   function openInstall(model: CatalogModel) {
     setLicenseAccepted(false);
+    setDialogError(null);
     setInstallTarget(model);
   }
   function closeInstall() {
@@ -62,14 +65,14 @@ export default function ModelsTab() {
   async function confirmInstall() {
     if (installTarget === null) return;
     setBusyId(installTarget.id);
-    setError(null);
+    setDialogError(null);
     try {
       await installModel(installTarget.id);
       setInstallTarget(null);
       setLicenseAccepted(false);
       await refresh();
     } catch {
-      setError(t("models.error.install"));
+      setDialogError(t("models.error.install"));
     } finally {
       setBusyId(null);
     }
@@ -78,13 +81,13 @@ export default function ModelsTab() {
   async function confirmUninstall() {
     if (uninstallTarget === null) return;
     setBusyId(uninstallTarget.id);
-    setError(null);
+    setDialogError(null);
     try {
       await uninstallModel(uninstallTarget.id);
       setUninstallTarget(null);
       await refresh();
     } catch {
-      setError(t("models.error.uninstall"));
+      setDialogError(t("models.error.uninstall"));
     } finally {
       setBusyId(null);
     }
@@ -175,7 +178,7 @@ export default function ModelsTab() {
                 <div className="space-y-0.5">
                   <div className="font-medium">
                     {m.name}{" "}
-                    <span className="text-xs text-slate-500">{m.version}</span>
+                    <span className="text-xs text-slate-500 dark:text-slate-400">{m.version}</span>
                     {m.active && (
                       <span className="ml-2 rounded bg-emerald-100 px-1.5 py-0.5 text-xs font-semibold text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200">
                         {t("models.installed.active")}
@@ -187,14 +190,17 @@ export default function ModelsTab() {
                       </span>
                     )}
                   </div>
-                  <div className="font-mono text-xs text-slate-500">
+                  <div className="font-mono text-xs text-slate-500 dark:text-slate-400">
                     {m.sha256.slice(0, 16)}…
                   </div>
                 </div>
                 <button
                   type="button"
-                  onClick={() => setUninstallTarget(m)}
-                  disabled={busyId === m.id}
+                  onClick={() => {
+                    setDialogError(null);
+                    setUninstallTarget(m);
+                  }}
+                  disabled={busyId !== null}
                   className="rounded border border-red-400 px-2 py-1 text-xs text-red-700 hover:bg-red-50 disabled:opacity-60 dark:border-red-500 dark:text-red-300 dark:hover:bg-red-900/30"
                 >
                   {busyId === m.id
@@ -222,7 +228,7 @@ export default function ModelsTab() {
                 <div className="flex items-center justify-between">
                   <div className="font-medium">
                     {m.name}{" "}
-                    <span className="text-xs text-slate-500">({m.kind})</span>
+                    <span className="text-xs text-slate-500 dark:text-slate-400">({m.kind})</span>
                   </div>
                   {m.installed ? (
                     <span className="rounded bg-slate-100 px-2 py-1 text-xs text-slate-700 dark:bg-slate-700 dark:text-slate-200">
@@ -232,7 +238,7 @@ export default function ModelsTab() {
                     <button
                       type="button"
                       onClick={() => openInstall(m)}
-                      disabled={busyId === m.id}
+                      disabled={busyId !== null}
                       className="rounded bg-blue-600 px-2 py-1 text-xs text-white hover:bg-blue-700 disabled:opacity-60"
                     >
                       {busyId === m.id
@@ -245,7 +251,7 @@ export default function ModelsTab() {
                     </span>
                   )}
                 </div>
-                <div className="text-xs text-slate-500">
+                <div className="text-xs text-slate-500 dark:text-slate-400">
                   {t("models.catalog.size")}: {formatSize(m.size_bytes)} ·{" "}
                   {t("models.catalog.license")}: {m.license}
                   {m.license_url !== null && (
@@ -262,7 +268,7 @@ export default function ModelsTab() {
                     </>
                   )}
                 </div>
-                <div className="font-mono text-xs text-slate-500">
+                <div className="font-mono text-xs text-slate-500 dark:text-slate-400">
                   {t("models.catalog.sha256")}: {m.sha256.slice(0, 24)}…
                 </div>
               </li>
@@ -402,6 +408,11 @@ export default function ModelsTab() {
               />
               <span>{t("models.catalog.accept_license")}</span>
             </label>
+            {dialogError !== null && (
+              <p role="alert" className="mt-3 text-sm text-red-700 dark:text-red-400">
+                {dialogError}
+              </p>
+            )}
             <div className="mt-4 flex justify-end space-x-2">
               <button
                 type="button"
@@ -409,7 +420,7 @@ export default function ModelsTab() {
                 disabled={busyId !== null}
                 className="rounded border border-slate-300 px-3 py-1 text-sm hover:bg-slate-50 dark:border-slate-600 dark:hover:bg-slate-700"
               >
-                {t("models.uninstall.cancel")}
+                {t("dialog.cancel")}
               </button>
               <button
                 type="button"
@@ -426,47 +437,22 @@ export default function ModelsTab() {
         </div>
       </Dialog>
 
-      <Dialog
+      <ConfirmDialog
         open={uninstallTarget !== null}
-        onClose={() => (busyId !== null ? null : setUninstallTarget(null))}
-        className="relative z-50"
-      >
-        <div className="fixed inset-0 bg-black/40" aria-hidden="true" />
-        <div className="fixed inset-0 flex items-center justify-center p-4">
-          <Dialog.Panel className="w-full max-w-md rounded-lg bg-white p-6 shadow-lg dark:bg-slate-800">
-            <Dialog.Title className="text-base font-semibold">
-              {uninstallTarget !== null
-                ? t("models.uninstall.confirm.title", {
-                    name: uninstallTarget.name,
-                  })
-                : ""}
-            </Dialog.Title>
-            <Dialog.Description className="mt-2 text-sm text-slate-600 dark:text-slate-300">
-              {t("models.uninstall.confirm.body")}
-            </Dialog.Description>
-            <div className="mt-4 flex justify-end space-x-2">
-              <button
-                type="button"
-                onClick={() => setUninstallTarget(null)}
-                disabled={busyId !== null}
-                className="rounded border border-slate-300 px-3 py-1 text-sm hover:bg-slate-50 dark:border-slate-600 dark:hover:bg-slate-700"
-              >
-                {t("models.uninstall.cancel")}
-              </button>
-              <button
-                type="button"
-                onClick={confirmUninstall}
-                disabled={busyId !== null}
-                className="rounded bg-red-600 px-3 py-1 text-sm text-white hover:bg-red-700 disabled:opacity-60"
-              >
-                {busyId !== null
-                  ? t("models.installed.uninstalling")
-                  : t("models.uninstall.confirm")}
-              </button>
-            </div>
-          </Dialog.Panel>
-        </div>
-      </Dialog>
+        title={
+          uninstallTarget !== null
+            ? t("models.uninstall.confirm.title", { name: uninstallTarget.name })
+            : ""
+        }
+        body={t("models.uninstall.confirm.body")}
+        confirmLabel={t("models.uninstall.confirm")}
+        busyLabel={t("models.installed.uninstalling")}
+        tone="danger"
+        busy={busyId !== null}
+        error={dialogError}
+        onConfirm={confirmUninstall}
+        onCancel={() => setUninstallTarget(null)}
+      />
     </section>
   );
 }

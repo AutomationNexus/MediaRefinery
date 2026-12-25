@@ -17,6 +17,9 @@ ALLOWED_MEDIA_TYPES = {"image", "video"}
 ALLOWED_SCANNER_MODES = {"full", "incremental", "date_range", "album"}
 ALLOWED_VIDEO_FRAME_STRATEGIES = {"uniform"}
 ALLOWED_VIDEO_AGGREGATIONS = {"max", "mean"}
+OUTPUT_KIND_LOGITS = "logits"
+OUTPUT_KIND_PROBABILITIES = "probabilities"
+ALLOWED_OUTPUT_KINDS = frozenset({OUTPUT_KIND_LOGITS, OUTPUT_KIND_PROBABILITIES})
 ALLOWED_ACTIONS = {
     "no_action",
     "add_to_review_album",
@@ -94,6 +97,7 @@ class ClassifierProfile:
     input_std : tuple[float, float, float]
     input_name : str | None
     output_name : str | None
+    output_kind : str
     """
 
     name: str
@@ -107,6 +111,7 @@ class ClassifierProfile:
     input_std: tuple[float, float, float] = (1.0, 1.0, 1.0)
     input_name: str | None = None
     output_name: str | None = None
+    output_kind: str = OUTPUT_KIND_PROBABILITIES
 
 
 @dataclass(frozen=True)

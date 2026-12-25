@@ -15,6 +15,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from ..config import ALLOWED_OUTPUT_KINDS
+
 CATALOG_PATH = Path("docs/models/catalog.json")
 SUPPORTED_SCHEMA_VERSION = "2"
 MODEL_TASK_PRIMARY_SAFETY = "primary_safety"
@@ -168,6 +170,7 @@ def load_catalog(path: Path | str | None = None) -> list[CatalogEntry]:
             raise CatalogError(f"duplicate catalog entry id: {entry.id}")
         seen_ids.add(entry.id)
         _validate_task(entry)
+        _validate_output_kind(entry)
         if entry.installable:
             if not entry.url.startswith("https://"):
                 raise CatalogError(
@@ -215,6 +218,16 @@ def _validate_task(entry: CatalogEntry) -> None:
         supported = ", ".join(sorted(MODEL_TASKS))
         raise CatalogError(
             f"catalog entry {entry.id} task {entry.task!r} is not supported "
+            f"(expected one of {supported})"
+        )
+
+
+def _validate_output_kind(entry: CatalogEntry) -> None:
+    output_kind = entry.raw.get("output_kind")
+    if output_kind is not None and output_kind not in ALLOWED_OUTPUT_KINDS:
+        supported = ", ".join(sorted(ALLOWED_OUTPUT_KINDS))
+        raise CatalogError(
+            f"catalog entry {entry.id} output_kind {output_kind!r} is not supported "
             f"(expected one of {supported})"
         )
 

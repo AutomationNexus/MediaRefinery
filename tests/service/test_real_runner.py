@@ -9,9 +9,11 @@ invariants, ``no_active_model`` refusal, and privacy constraints.
 
 from __future__ import annotations
 
+import json
 import sqlite3
 import subprocess
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -920,3 +922,47 @@ def _animated_gif_bytes() -> bytes:
         b"\x02\x02\x44\x01\x00"
     )
     return b"GIF89a\x01\x00\x01\x00\x00\x00\x00" + frame + frame + b"\x3b"
+
+
+def test_skip_analysed_scans_only_new_changed_and_failed_assets(tmp_path):
+    """Assets with a result for the same checksum and model are left out."""
+    with StateStore(tmp_path / "state.db") as store:
+        _seed_user(store)
+        _seed_active_model(store)
+        scoped = store.with_user("user-a")
+        scoped.set_categories({"sfw": {"id": "sfw"}})
+
+        def scan(assets, **kwargs):
+            client = MockImmichClient(assets=assets)
+            factories = _factories_with(assets=[], classifier_label="sfw", client=client)
+            run_id = scoped.start_run(dry_run=True, command="scan")
+            make_real_runner(factories, **kwargs)(store, "user-a", run_id)
+            summary = json.loads(scoped.get_run(run_id)["summary_json"])
+            return client.preview_requests, summary["skipped"]
+
+        assets = _make_assets(3)
+        assert scan(assets, skip_analysed=True) == (["asset-0", "asset-1", "asset-2"], 0)
+        assert scan(assets, skip_analysed=True) == ([], 3)
+
+        # A scan started by hand still looks at everything.
+        assert scan(assets) == (["asset-0", "asset-1", "asset-2"], 0)
+
+        changed = [replace(assets[0], checksum="other"), *assets[1:]]
+        assert scan(changed, skip_analysed=True) == (["asset-0"], 2)
+
+        # A changed asset that failed counts as not analysed.
+        broken = MockImmichClient(
+            assets=[replace(assets[1], checksum="other")],
+            preview_bytes_by_asset_id={"asset-1": None},
+        )
+        run_id = scoped.start_run(dry_run=True, command="scan")
+        make_real_runner(
+            _factories_with(assets=[], classifier_label="sfw", client=broken)
+        )(store, "user-a", run_id)
+        assert scoped.list_errors()
+        changed[1] = replace(assets[1], checksum="other")
+        assert scan(changed, skip_analysed=True) == (["asset-1"], 2)
+
+        store._conn.execute("UPDATE model_registry SET active = 0")
+        _seed_active_model(store, sha="b" * 64)
+        assert len(scan(changed, skip_analysed=True)[0]) == 3
