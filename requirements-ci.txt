@@ -1122,9 +1122,9 @@ pytest-cov==7.1.0 \
     --hash=sha256:30674f2b5f6351aa09702a9c8c364f6a01c27aae0c1366ae8016160d1efc56b2 \
     --hash=sha256:a0461110b7865f9a271aa1b51e516c9a95de9d696734a2f71e3e78f46e1d4678
     # via mediarefinery (pyproject.toml)
-pytest-playwright==0.8.0 \
-    --hash=sha256:7888d4a2443160c82e0c506c437076679f86b36d1910427250d90fbf1843a981 \
-    --hash=sha256:856aae6efd4bc055f2ef229c647768760bcaad5cd3a5983c314ac260a974a933
+pytest-playwright==0.10.0 \
+    --hash=sha256:47baf574dfb120bb53675d05c9784f8bf94e04c6dd7477dc56159ce732191952 \
+    --hash=sha256:8314d1af726e2c15531635902ece3ee47ed83f5a75c937a7eda8686d3dae6c0d
     # via -r requirements-dev-frontend.txt
 python-dotenv==1.2.4 \
     --hash=sha256:42269a8a5b3fd54ffa6f3d84b18abed50064717576b4ecf03dc4a55d8aa04fdc \
