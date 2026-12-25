@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import {
+  ApiError,
   SystemConfig,
   getSystemConfig,
   patchSystemConfig,
@@ -40,8 +41,12 @@ export default function SystemSettingsPanel() {
           media_sampling: { ...defaultSampling(), ...cfg.media_sampling },
           ocr: { ...defaultOcr(), ...cfg.ocr },
         });
-      } catch {
-        setLoadError(t("settings.system.error.load"));
+      } catch (err) {
+        setLoadError(
+          err instanceof ApiError && err.status === 403
+            ? t("settings.system.admin_only")
+            : t("settings.system.error.load"),
+        );
       }
     })();
   }, []);
@@ -89,7 +94,6 @@ export default function SystemSettingsPanel() {
         ["immich_base_url", form.immich_base_url],
         ["base_url", form.base_url],
         ["trusted_proxies", form.trusted_proxies ?? ""],
-        ["demo_mode", form.demo_mode ?? false],
         ["auto_scan_enabled", form.auto_scan_enabled ?? true],
         ["session_ttl_seconds", form.session_ttl_seconds ?? 43200],
         ["revalidate_interval_seconds", form.revalidate_interval_seconds ?? 300],
@@ -164,14 +168,9 @@ export default function SystemSettingsPanel() {
         />
       </label>
 
-      <label className="flex items-center gap-2 text-sm">
-        <input
-          type="checkbox"
-          checked={form.demo_mode ?? false}
-          onChange={(e) => update("demo_mode", e.target.checked)}
-        />
-        <span>{t("settings.system.demo_mode")}</span>
-      </label>
+      <p className="text-sm">
+        {t(form.demo_mode ? "settings.system.demo_mode.on" : "settings.system.demo_mode.off")}
+      </p>
 
       <label className="flex items-center gap-2 text-sm">
         <input
@@ -279,7 +278,7 @@ export default function SystemSettingsPanel() {
       )}
       {savedFlash && (
         <p role="status" className="text-sm text-emerald-700 dark:text-emerald-400">
-          {t("settings.saved")}
+          {t("settings.system.saved")}
         </p>
       )}
 

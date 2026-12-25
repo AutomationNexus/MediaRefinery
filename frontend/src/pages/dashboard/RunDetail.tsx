@@ -2,6 +2,22 @@ import { useEffect, useState } from "react";
 import { ScanDetail, getScan } from "../../api/client";
 import { t } from "../../lib/i18n";
 
+// The reason a run failed is a short code in its summary.
+function runErrorText(summaryJson: string | null): string | null {
+  if (!summaryJson) return null;
+  let code: unknown;
+  try {
+    const summary = JSON.parse(summaryJson) as Record<string, unknown> | null;
+    code = summary?.error ?? summary?.error_code;
+  } catch {
+    return null;
+  }
+  if (typeof code !== "string" || code === "") return null;
+  const key = `runs.detail.error.${code.replace(/^immich_/, "")}`;
+  const text = t(key);
+  return text === key ? t("runs.detail.error.unknown", { code }) : text;
+}
+
 interface Props {
   runId: number;
   onBack: () => void;
@@ -26,6 +42,8 @@ export default function RunDetail({ runId, onBack }: Props) {
     };
   }, [runId]);
 
+  const runError = run === null ? null : runErrorText(run.summary_json);
+
   return (
     <section aria-labelledby="run-detail-title" className="space-y-4">
       <button
@@ -43,6 +61,10 @@ export default function RunDetail({ runId, onBack }: Props) {
         <p role="alert" className="text-sm text-red-700 dark:text-red-400">
           {error}
         </p>
+      )}
+
+      {runError !== null && (
+        <p className="text-sm text-red-700 dark:text-red-400">{runError}</p>
       )}
 
       {run === null && error === null ? (

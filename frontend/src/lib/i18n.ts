@@ -201,6 +201,16 @@ const en: Record<string, string> = {
   "runs.detail.outcome.fail": "failed",
   "runs.detail.outcome.dry": "dry-run",
   "runs.detail.empty": "This run recorded no actions.",
+  "runs.detail.error.auth_failed":
+    "Immich did not accept the API key. Store a new key in the settings.",
+  "runs.detail.error.missing_api_key":
+    "No Immich API key is stored. Add one in the settings.",
+  "runs.detail.error.missing_base_url": "The Immich URL is not set.",
+  "runs.detail.error.network_unreachable": "Immich could not be reached.",
+  "runs.detail.error.request_failed": "Immich answered with an error.",
+  "runs.detail.error.interrupted":
+    "The run was interrupted because MediaRefinery stopped. Start a new scan.",
+  "runs.detail.error.unknown": "The run failed: {code}",
 
   "audit.title": "Audit log",
   "audit.empty": "No audit entries yet.",
@@ -283,11 +293,14 @@ const en: Record<string, string> = {
 
   "settings.system.title": "System settings",
   "settings.system.body":
-    "Deployment-wide options stored in config.db on the server. Changes apply without restart.",
+    "Deployment-wide options stored in config.db on the server. MediaRefinery reads them when it starts: restart the service after you save a change.",
   "settings.system.immich_url": "Immich base URL",
   "settings.system.base_url": "Public MediaRefinery URL",
   "settings.system.trusted_proxies": "Trusted proxy IPs (comma-separated)",
-  "settings.system.demo_mode": "Demo mode (synthetic Immich data only)",
+  "settings.system.demo_mode.on":
+    "Demo mode is on: this server shows synthetic data and does not use Immich.",
+  "settings.system.demo_mode.off":
+    "Demo mode is off: this server uses your Immich server.",
   "settings.system.auto_scan": "Global auto-scan scheduler",
   "settings.system.session_ttl": "Session TTL (seconds)",
   "settings.system.revalidate": "Immich revalidate interval (seconds)",
@@ -299,6 +312,8 @@ const en: Record<string, string> = {
   "settings.system.ocr.enabled": "Enable local OCR",
   "settings.system.ocr.max_inputs": "Max preview images per OCR call",
   "settings.system.save": "Save system settings",
+  "settings.system.saved": "Saved. Restart MediaRefinery to apply the changes.",
+  "settings.system.admin_only": "Only an admin can see the system settings.",
   "settings.system.error.load": "Could not load system settings.",
   "settings.system.error.save": "Could not save system settings.",
 
