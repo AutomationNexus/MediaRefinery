@@ -57,7 +57,7 @@ flowchart TB
 | `service.auth` | Proxies Immich login, revalidates sessions, and manages encrypted session tokens. |
 | `service.security` | Master-key loading, authenticated encryption, cookies, CSRF, rate limiting, and JSON logging. |
 | `service.state_store` | Multi-tenant SQLite schema and user-scoped accessor. |
-| `service.runner` | Adapts the shared core pipeline to user-scoped service scans. |
+| `service.runner` | Adapts the shared core pipeline to user-scoped service scans. Service scans are dry runs. |
 | `service.scheduler` | Enforces per-user scan concurrency and quota. |
 | `service.auto_scan` | Polls Immich for new assets and submits scans when a user is due. |
 | `service.model_catalog` / `service.model_lifecycle` | Lists, downloads, verifies, installs, and removes ONNX models. |

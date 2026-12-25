@@ -24,9 +24,11 @@ The public product is the web service: a FastAPI backend, React dashboard, SQLit
 - Optional local OCR through a pinned RapidOCR/PaddleOCR ONNX bundle.
 - Immich Smart Search integration with local metadata/OCR fallback.
 - Local event groups that can be renamed, merged, split, reset, and audited without changing Immich media.
-- Safe actions only: review album, tag, manual review, and Immich Locked Folder. Automatic delete and trash actions are not supported.
+- Nothing is changed in Immich: a scan only records the action it would take (review album, tag, manual review, or Locked Folder). Delete and trash actions are not supported.
 
 ## Status
+
+This version only records what it would do. It adds no asset to an album, sets no tag, and moves nothing to the Locked Folder.
 
 Current release: see the [GitHub Releases page](https://github.com/automationnexus/MediaRefinery/releases) for the latest tagged version.
 

@@ -23,21 +23,17 @@ Endpoint shapes were recorded against Immich `2.7.5` on 2026-04-30 and smoke-che
 | `POST /api/search/smart` | Dashboard semantic search | Bearer | Called only for `search_mode=semantic` with `query`, `page`, `size`, `withDeleted=false`, `withExif=true`, `withPeople=true`, and `withStacked=true`. Requires Immich Smart Search/ML to be available. MediaRefinery only returns matching rows already visible to the signed-in user. |
 | `GET /api/assets/{id}/thumbnail` | Preview proxy | Bearer | Preview bytes are streamed, not persisted. |
 | `GET /api/assets/{id}/original` | Opt-in video/GIF frame sampling, including OCR over sampled frames | API key | Used only when `system.media_sampling.enabled` is true in `config.db`. Originals are streamed to temp files with byte/duration/frame limits, sampled with ffmpeg, and deleted after analysis. Requires `asset.download` on Immich versions that enforce scoped API-key permissions. |
-| `GET/POST /api/albums` and `PUT /api/albums/{id}/assets` | Review-album action | API key | Reused from the shared core pipeline. |
-| `GET/POST /api/tags` and `PUT /api/tags/{id}/assets` | Tag action | API key | Reused from the shared core pipeline. |
-| `PUT /api/assets/{id}` with `{visibility: "locked"}` | Move to Locked Folder | API key | Verified with `asset.update`; no PIN needed for the forward write. |
+| `GET/POST /api/albums` and `PUT /api/albums/{id}/assets` | Review-album action | API key | In the shared core pipeline only. Service scans do not call it. |
+| `GET/POST /api/tags` and `PUT /api/tags/{id}/assets` | Tag action | API key | In the shared core pipeline only. Service scans do not call it. |
+| `PUT /api/assets/{id}` with `{visibility: "locked"}` | Move to Locked Folder | API key | Service scans do not call it. Verified with `asset.update`; no PIN needed for the forward write. |
 | `PUT /api/assets/{id}` with `{visibility: "timeline"}` | Revert Locked Folder move | PIN-unlocked Bearer | API key cannot see locked assets for revert on Immich 2.7.5. |
 | `POST /api/auth/session/unlock` | PIN unlock for revert | Bearer plus PIN | MediaRefinery proxies this request; PIN is not logged or persisted. |
 
 ## Locked Folder Flow
 
-Forward move:
+Forward move: service scans of this version only record the move and do not call Immich. The call itself, `PUT /api/assets/{id}` with `visibility: "locked"`, needs an API key and no PIN.
 
-1. The user stores an Immich API key with the needed permissions.
-2. MediaRefinery uses that API key to call `PUT /api/assets/{id}` with `visibility: "locked"`.
-3. No PIN is required for this write.
-
-Revert:
+Revert, for a run that really moved assets:
 
 1. The user submits a PIN to `POST /api/me/locked-folder/unlock`.
 2. MediaRefinery decrypts the user's current Bearer session token.
@@ -49,20 +45,11 @@ This backend proxy shape is the implementation today. Earlier notes that describ
 
 ## API-Key Permission Expectations
 
-For real scans and forward Locked Folder writes, a user API key needs permissions equivalent to:
+A scan reads from Immich and writes nothing. A user API key needs permissions equivalent to:
 
 - `asset.read`
 - `asset.view`
 - `asset.download` if original video/GIF sampling is enabled
-- `asset.update`
-- `album.read`
-- `album.create`
-- `albumAsset.create`
-- `tag.read`
-- `tag.create`
-- `tag.asset`
-- `user.read`
-- `server.about`
 
 MediaRefinery stores derived metadata such as dimensions, duration, Immich People names/IDs, duplicate IDs, local or metadata-supplied OCR text, review queues, primary classifier scores, acknowledged adult subtype scores when configured, safe video/GIF sampling status, and local event group membership/edit state. It does not store original file bytes, thumbnail bytes, OCR crops, or extracted frame bytes.
 

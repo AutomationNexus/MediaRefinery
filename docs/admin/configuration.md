@@ -110,15 +110,6 @@ Recommended Immich permissions:
 - `asset.read`
 - `asset.view`
 - `asset.download` when video/GIF sampling is enabled
-- `asset.update` for Locked Folder moves
-- `album.read`
-- `album.create`
-- `albumAsset.create`
-- `tag.read`
-- `tag.create`
-- `tag.asset`
-- `user.read`
-- `server.about`
 
 Exact permission names may change in Immich. Validate against your Immich version.
 
@@ -153,7 +144,7 @@ Changing categories can mark existing scan results for reclassification when the
 
 ### Policies
 
-Policies map categories to safe actions. Supported actions are:
+Policies map categories to actions. A scan records the action for each matching asset and does not carry it out: this version writes nothing to Immich. Supported actions are:
 
 - `no_action`
 - `manual_review`

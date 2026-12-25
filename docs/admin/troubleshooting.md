@@ -130,9 +130,8 @@ Failures are recorded as safe analysis warnings and temp files are cleaned up.
 
 ## Locked Folder Revert Fails
 
-Check:
+Scans of this version move nothing to the Locked Folder, so there is normally nothing to revert. For a run that really moved assets, check:
 
-- the selected run actually moved assets to Locked Folder;
 - the current user still has a valid Immich session;
 - the PIN is correct;
 - Immich still exposes the locked assets to the PIN-unlocked session;

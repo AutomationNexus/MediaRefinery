@@ -14,7 +14,7 @@ In scope:
 - SQLite state under `/data`.
 - Model catalog downloads and ONNX inference.
 - Derived asset analysis and search metadata: classifier scores, acknowledged adult subtype profile scores, Immich People metadata, duplicate IDs, local or metadata-supplied OCR text, quality flags, video/GIF sampling status, semantic terms, Smart Search source/score indicators, event keys, and local event group edit state.
-- Locked Folder lock and unlock/revert flows.
+- Locked Folder unlock/revert flow. Scans of this version move nothing to the Locked Folder.
 - Docker and Compose defaults in this repository.
 
 Out of scope:

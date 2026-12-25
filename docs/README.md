@@ -57,13 +57,13 @@ It can:
 - classify images through local ONNX models;
 - optionally sample bounded frames from videos and animated GIFs;
 - optionally extract OCR text locally;
-- create review album and tag actions in Immich;
-- move selected assets to Immich Locked Folder through an API key;
+- record which action your policies would take for each asset (review album, tag, or Locked Folder);
 - group scanned assets into local event groups;
 - search scanned assets by metadata, OCR text, and Immich Smart Search when available.
 
 It does not:
 
+- change anything in Immich: this version only records what it would do;
 - automatically delete or trash media;
 - ship model weights in the repository or image;
 - upload media bytes to cloud inference services by default;
