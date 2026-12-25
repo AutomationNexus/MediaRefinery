@@ -90,14 +90,16 @@ export default function RunDetail({ runId, onBack }: Props) {
                 <td className="py-2 font-mono text-xs">{action.action_name}</td>
                 <td className="font-mono text-xs">{action.asset_id}</td>
                 <td>
-                  {action.success === null || (action.success && action.dry_run)
+                  {action.error_code === "reverted"
+                    ? t("runs.detail.outcome.undone")
+                    : action.success === null || (action.success && action.dry_run)
                     ? t("runs.detail.outcome.dry")
                     : action.success
                       ? t("runs.detail.outcome.ok")
                       : t("runs.detail.outcome.fail")}
                 </td>
                 <td className="font-mono text-xs text-red-700 dark:text-red-400">
-                  {action.error_code ?? ""}
+                  {action.error_code === "reverted" ? "" : (action.error_code ?? "")}
                 </td>
               </tr>
             ))}

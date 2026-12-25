@@ -74,3 +74,13 @@ describe("Run detail advice", () => {
     expect(screen.queryByText(/start a new scan\./i)).not.toBeInTheDocument();
   });
 });
+
+describe("Run detail after an undo", () => {
+  it("shows a reverted action as undone, not as failed", async () => {
+    renderRun(null, [
+      { action_name: "add_tag", asset_id: "a1", success: false, dry_run: false, error_code: "reverted" },
+    ]);
+    expect(await screen.findByRole("row", { name: /a1 undone/ })).toBeInTheDocument();
+    expect(screen.queryByText(/reverted|failed/)).not.toBeInTheDocument();
+  });
+});

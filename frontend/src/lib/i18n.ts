@@ -206,6 +206,8 @@ const en: Record<string, string> = {
   "runs.detail.outcome.ok": "ok",
   "runs.detail.outcome.fail": "failed",
   "runs.detail.outcome.dry": "only recorded",
+  "runs.detail.outcome.undone":
+    "undone",
   "runs.detail.empty": "This run recorded no actions.",
   "runs.detail.error.auth_failed":
     "Immich did not accept the API key. Store a new key in the settings. With auto-scan (Settings tab) switched on, your next upload to Immich starts a new scan.",
