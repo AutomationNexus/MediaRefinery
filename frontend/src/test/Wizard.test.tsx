@@ -30,7 +30,8 @@ interface FetchCall {
 
 function setupFetchMock() {
   const calls: FetchCall[] = [];
-  let bootstrapReady = false;
+  let termsAccepted = false;
+  let usersExist = false;
   let authed = false;
   let installedCount = 0;
   let apiKeyCount = 0;
@@ -43,20 +44,25 @@ function setupFetchMock() {
     if (u.endsWith("/api/setup/bootstrap") && method === "GET") {
       return new Response(
         JSON.stringify({
-          terms_accepted: bootstrapReady,
-          users_exist: bootstrapReady,
-          admin_present: bootstrapReady,
-          ready: bootstrapReady,
+          terms_accepted: termsAccepted,
+          users_exist: usersExist,
+          admin_present: usersExist,
+          ready: termsAccepted && usersExist,
         }),
         { status: 200, headers: { "Content-Type": "application/json" } },
       );
     }
     if (u.endsWith("/api/setup/bootstrap") && method === "POST") {
-      bootstrapReady = true;
+      termsAccepted = true;
       return new Response(
         JSON.stringify({ terms_accepted: true, accepted_at: "now" }),
         { status: 200, headers: { "Content-Type": "application/json" } },
       );
+    }
+    if (u.endsWith("/api/auth/login") && method === "POST") {
+      authed = true;
+      usersExist = true;
+      return new Response("{}", { status: 200 });
     }
     if (u.endsWith("/api/me")) {
       if (!authed) return new Response(null, { status: 401 });
@@ -148,7 +154,8 @@ function setupFetchMock() {
     calls,
     fetchMock,
     setBootstrap: (v: boolean) => {
-      bootstrapReady = v;
+      termsAccepted = v;
+      usersExist = v;
     },
     setAuthed: (v: boolean) => {
       authed = v;
@@ -168,7 +175,7 @@ afterEach(() => {
 });
 
 describe("Wizard — setup phase (App routing)", () => {
-  it("renders welcome and bootstrap when bootstrap.ready=false", async () => {
+  it("renders the welcome step while the terms are not accepted", async () => {
     setupFetchMock();
     render(<App />);
     expect(await screen.findByRole("heading", { name: /Welcome/i })).toBeInTheDocument();
@@ -199,6 +206,43 @@ describe("Wizard — setup phase (App routing)", () => {
       const body = JSON.parse(post!.init!.body as string);
       expect(body).toEqual({ accept_terms: true });
     });
+  });
+});
+
+describe("First sign-in (App routing)", () => {
+  it("goes from the terms to the sign-in and on to the next setup step", async () => {
+    const { calls } = setupFetchMock();
+    render(<App />);
+    await screen.findByRole("heading", { name: /Welcome/i });
+    await userEvent.click(screen.getByRole("checkbox"));
+    await userEvent.click(screen.getByRole("button", { name: /Continue/i }));
+    await userEvent.click(
+      screen.getByRole("button", { name: /Record and continue/i }),
+    );
+
+    // No user exists yet: the first sign-in creates the admin.
+    await screen.findByRole("heading", { name: /Sign in to MediaRefinery/i });
+    await userEvent.type(screen.getByLabelText(/Email/i), "alice@x.invalid");
+    await userEvent.type(screen.getByLabelText(/Password/i), "hunter2");
+    await userEvent.click(screen.getByRole("button", { name: /Sign in/i }));
+
+    await screen.findByRole("heading", { name: /Choose a classifier model/i });
+    const post = calls.find((c) => c.url.endsWith("/api/auth/login"));
+    expect(JSON.parse(post!.init!.body as string)).toEqual({
+      email: "alice@x.invalid",
+      password: "hunter2",
+    });
+  });
+
+  it("offers a retry when the state cannot be loaded", async () => {
+    const { fetchMock } = setupFetchMock();
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 500 }));
+    render(<App />);
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /Try again/i }));
+    expect(
+      await screen.findByRole("heading", { name: /Welcome/i }),
+    ).toBeInTheDocument();
   });
 });
 

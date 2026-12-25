@@ -4,16 +4,20 @@
 // than throwing.
 const en: Record<string, string> = {
   "login.title": "Sign in to MediaRefinery",
-  "login.immich_url": "Immich URL",
-  "login.username": "Username or email",
+  "login.email": "Email",
   "login.password": "Password",
   "login.submit": "Sign in",
   "login.submitting": "Signing in…",
   "login.forgot": "Forgot your password? Reset it in Immich.",
-  "login.error.invalid": "Invalid Immich URL, username, or password.",
+  "login.error.invalid": "Invalid email or password. Use your Immich account.",
   "login.error.unreachable": "Could not reach the MediaRefinery service.",
+  "login.error.upstream":
+    "MediaRefinery could not reach Immich. Check the Immich URL in the server configuration.",
+  "login.error.limited": "Too many attempts. Wait a minute and try again.",
   "login.error.generic": "Sign-in failed. Please try again.",
   "login.success": "Signed in.",
+
+  "app.retry": "Try again",
 
   "wizard.title": "Set up MediaRefinery",
   "wizard.step": "Step {n} of {total}",

@@ -12,15 +12,14 @@
 //     backend require_csrf dependency).
 
 export interface LoginPayload {
-  immich_url: string;
-  username: string;
+  email: string;
   password: string;
 }
 
 export class ApiError extends Error {
   constructor(
     public readonly status: number,
-    public readonly code: "invalid" | "unreachable" | "generic",
+    public readonly code: "invalid" | "unreachable" | "upstream" | "limited" | "generic",
     message: string,
   ) {
     super(message);
@@ -53,6 +52,12 @@ export async function login(payload: LoginPayload): Promise<void> {
   if (resp.ok) return;
   if (resp.status === 401 || resp.status === 400) {
     throw new ApiError(resp.status, "invalid", "invalid credentials");
+  }
+  if (resp.status === 502) {
+    throw new ApiError(resp.status, "upstream", "immich unreachable");
+  }
+  if (resp.status === 429) {
+    throw new ApiError(resp.status, "limited", "too many attempts");
   }
   throw new ApiError(resp.status, "generic", `unexpected status ${resp.status}`);
 }

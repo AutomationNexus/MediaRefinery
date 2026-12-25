@@ -13,8 +13,8 @@ describe("LoginPage", () => {
 
   it("renders the form fields and a labelled submit button", () => {
     render(<LoginPage />);
-    expect(screen.getByLabelText(/Immich URL/i)).toBeInTheDocument();
-    expect(screen.getByLabelText(/Username/i)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Immich URL/i)).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/Email/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/Password/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Sign in/i })).toBeInTheDocument();
   });
@@ -22,10 +22,10 @@ describe("LoginPage", () => {
   it("posts credentials to /api/auth/login with credentials:include", async () => {
     const fetchMock = vi.fn<typeof fetch>(async () => new Response(null, { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
+    const onLoggedIn = vi.fn();
 
-    render(<LoginPage />);
-    await userEvent.type(screen.getByLabelText(/Immich URL/i), "https://immich.example.com");
-    await userEvent.type(screen.getByLabelText(/Username/i), "alice");
+    render(<LoginPage onLoggedIn={onLoggedIn} />);
+    await userEvent.type(screen.getByLabelText(/Email/i), "alice@example.invalid");
     await userEvent.type(screen.getByLabelText(/Password/i), "hunter2");
     fireEvent.click(screen.getByRole("button", { name: /Sign in/i }));
 
@@ -38,11 +38,11 @@ describe("LoginPage", () => {
     expect(init.credentials).toBe("include");
     const body = JSON.parse(init.body as string);
     expect(body).toEqual({
-      immich_url: "https://immich.example.com",
-      username: "alice",
+      email: "alice@example.invalid",
       password: "hunter2",
     });
     expect(await screen.findByRole("status")).toHaveTextContent(/Signed in/);
+    expect(onLoggedIn).toHaveBeenCalledTimes(1);
   });
 
   it("does not persist password to localStorage or sessionStorage", async () => {
@@ -50,8 +50,7 @@ describe("LoginPage", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     render(<LoginPage />);
-    await userEvent.type(screen.getByLabelText(/Immich URL/i), "https://immich.example.com");
-    await userEvent.type(screen.getByLabelText(/Username/i), "alice");
+    await userEvent.type(screen.getByLabelText(/Email/i), "alice@example.invalid");
     await userEvent.type(screen.getByLabelText(/Password/i), "hunter2");
     fireEvent.click(screen.getByRole("button", { name: /Sign in/i }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
@@ -69,12 +68,31 @@ describe("LoginPage", () => {
     );
 
     render(<LoginPage />);
-    await userEvent.type(screen.getByLabelText(/Immich URL/i), "https://immich.example.com");
-    await userEvent.type(screen.getByLabelText(/Username/i), "alice");
+    await userEvent.type(screen.getByLabelText(/Email/i), "alice@example.invalid");
     await userEvent.type(screen.getByLabelText(/Password/i), "wrong");
     fireEvent.click(screen.getByRole("button", { name: /Sign in/i }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/Invalid/i);
+  });
+
+  it.each([
+    [502, /could not reach Immich/i],
+    [429, /Too many attempts/i],
+    [500, /Sign-in failed/i],
+  ])("explains a sign-in answer %i", async (status, message) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(null, { status })),
+    );
+    const onLoggedIn = vi.fn();
+
+    render(<LoginPage onLoggedIn={onLoggedIn} />);
+    await userEvent.type(screen.getByLabelText(/Email/i), "alice@example.invalid");
+    await userEvent.type(screen.getByLabelText(/Password/i), "hunter2");
+    fireEvent.click(screen.getByRole("button", { name: /Sign in/i }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(message);
+    expect(onLoggedIn).not.toHaveBeenCalled();
   });
 
   it("shows the unreachable error when fetch throws", async () => {
@@ -86,8 +104,7 @@ describe("LoginPage", () => {
     );
 
     render(<LoginPage />);
-    await userEvent.type(screen.getByLabelText(/Immich URL/i), "https://immich.example.com");
-    await userEvent.type(screen.getByLabelText(/Username/i), "alice");
+    await userEvent.type(screen.getByLabelText(/Email/i), "alice@example.invalid");
     await userEvent.type(screen.getByLabelText(/Password/i), "hunter2");
     fireEvent.click(screen.getByRole("button", { name: /Sign in/i }));
 

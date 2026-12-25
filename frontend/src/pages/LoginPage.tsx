@@ -8,9 +8,8 @@ type Status =
   | { kind: "error"; message: string }
   | { kind: "success" };
 
-export default function LoginPage() {
-  const [immichUrl, setImmichUrl] = useState("");
-  const [username, setUsername] = useState("");
+export default function LoginPage({ onLoggedIn }: { onLoggedIn?: () => void }) {
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [status, setStatus] = useState<Status>({ kind: "idle" });
 
@@ -20,24 +19,17 @@ export default function LoginPage() {
     event.preventDefault();
     setStatus({ kind: "submitting" });
     try {
-      await login({
-        immich_url: immichUrl.trim(),
-        username: username.trim(),
-        password,
-      });
+      await login({ email: email.trim(), password });
       // Wipe the password from component state immediately on success
       // so it does not linger in React's fiber tree any longer than
       // strictly necessary.
       setPassword("");
       setStatus({ kind: "success" });
+      onLoggedIn?.();
     } catch (err) {
       const message =
         err instanceof ApiError
-          ? err.code === "invalid"
-            ? t("login.error.invalid")
-            : err.code === "unreachable"
-              ? t("login.error.unreachable")
-              : t("login.error.generic")
+          ? t(`login.error.${err.code}`)
           : t("login.error.generic");
       setStatus({ kind: "error", message });
     }
@@ -55,26 +47,13 @@ export default function LoginPage() {
         </h1>
 
         <label className="block text-sm">
-          <span className="mb-1 block">{t("login.immich_url")}</span>
+          <span className="mb-1 block">{t("login.email")}</span>
           <input
-            type="url"
-            required
-            autoComplete="url"
-            value={immichUrl}
-            onChange={(e) => setImmichUrl(e.target.value)}
-            placeholder="https://immich.example.com"
-            className="w-full rounded border border-slate-300 bg-white px-3 py-2 dark:border-slate-600 dark:bg-slate-900"
-          />
-        </label>
-
-        <label className="block text-sm">
-          <span className="mb-1 block">{t("login.username")}</span>
-          <input
-            type="text"
+            type="email"
             required
             autoComplete="username"
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
             className="w-full rounded border border-slate-300 bg-white px-3 py-2 dark:border-slate-600 dark:bg-slate-900"
           />
         </label>
