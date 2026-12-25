@@ -5,6 +5,7 @@ import {
   getApiKeyStatus,
   storeApiKey,
 } from "../../../api/client";
+import { apiKeyErrorMessage } from "../../../lib/apiKeyError";
 import { t } from "../../../lib/i18n";
 
 export default function ApiKeyPanel() {
@@ -40,11 +41,11 @@ export default function ApiKeyPanel() {
       setSaved(true);
       await load();
     } catch (err) {
-      setError(
+      const fallback =
         err instanceof ApiError && err.status === 400
           ? t("wizard.api_key.error")
-          : t("settings.api_key.error.save"),
-      );
+          : t("settings.api_key.error.save");
+      setError(apiKeyErrorMessage(err, fallback));
     } finally {
       setBusy(false);
     }

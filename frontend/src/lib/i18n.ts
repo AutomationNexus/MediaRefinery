@@ -68,6 +68,8 @@ const en: Record<string, string> = {
   "wizard.api_key.action": "Validate and save",
   "wizard.api_key.saving": "Validating...",
   "wizard.api_key.saved": "API key saved.",
+  "wizard.api_key.unreachable":
+    "Immich did not answer, so the key could not be checked. Check that Immich is running, then try again.",
   "wizard.api_key.error":
     "MediaRefinery could not validate that key. Check the key and its Immich permissions.",
   "wizard.scan.title": "Run a first scan",

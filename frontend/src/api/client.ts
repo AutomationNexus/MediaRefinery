@@ -297,7 +297,8 @@ export async function storeApiKey(
     body: JSON.stringify({ api_key: apiKey, label, validate_api_key: validate }),
   });
   if (!r.ok) {
-    throw new ApiError(r.status, "generic", `api key store failed (${r.status})`);
+    const detail = await errorDetail(r);
+    throw new ApiError(r.status, "generic", detail ?? `api key store failed (${r.status})`);
   }
 }
 

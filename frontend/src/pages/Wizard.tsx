@@ -9,6 +9,7 @@ import {
   storeApiKey,
 } from "../api/client";
 import { t } from "../lib/i18n";
+import { apiKeyErrorMessage } from "../lib/apiKeyError";
 import { scanErrorMessage } from "../lib/scanError";
 
 // Two phases of the first-run journey:
@@ -479,8 +480,8 @@ function InstallSteps({
                   await storeApiKey(apiKey.trim(), "primary", true);
                   setApiKey("");
                   setApiKeySaved(true);
-                } catch {
-                  setApiKeyError(t("wizard.api_key.error"));
+                } catch (err) {
+                  setApiKeyError(apiKeyErrorMessage(err, t("wizard.api_key.error")));
                 } finally {
                   setApiKeyBusy(false);
                 }

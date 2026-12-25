@@ -345,3 +345,20 @@ describe("Wizard — privacy", () => {
     expect(JSON.stringify({ ...sessionStorage })).toBe("{}");
   });
 });
+
+describe("API key check without an answer from Immich", () => {
+  it("does not blame the key", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) =>
+        init?.method === "POST"
+          ? new Response(JSON.stringify({ detail: "api_key_invalid:network_unreachable" }), { status: 400 })
+          : new Response(JSON.stringify({ api_keys: [], required_for_scans: true }), { status: 200 }),
+      ),
+    );
+    render(<Wizard phase="install" hasModel />);
+    await userEvent.type(await screen.findByLabelText("Immich API key"), "some-key");
+    await userEvent.click(screen.getByRole("button", { name: /save/i }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Immich did not answer/);
+  });
+});
