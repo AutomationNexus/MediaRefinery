@@ -55,7 +55,7 @@ All authenticated requests use browser cookies. The API does not expose bearer t
 
 | Method | Path | Description |
 |--------|------|-------------|
-| `POST` | `/api/scans` | Starts a scan. Requires CSRF. |
+| `POST` | `/api/scans` | Starts a scan. Answers 409 while a scan of the user runs and 429 after 24 scans in one UTC day, automatic and failed scans included. Requires CSRF. |
 | `GET` | `/api/scans` | Lists scan runs. |
 | `GET` | `/api/scans/{run_id}` | Gets one run and its recorded actions. |
 | `POST` | `/api/scans/{run_id}/undo` | Marks actions as reverted and reverts eligible Locked Folder moves. Requires CSRF. |

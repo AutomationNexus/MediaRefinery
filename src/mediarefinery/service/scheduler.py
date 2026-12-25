@@ -5,8 +5,8 @@ auto-scan polling:
 
 - per-user concurrency cap (one active scan; ``submit_scan`` raises
   :class:`ScanRejected` with reason ``concurrency_cap`` on duplicate)
-- per-user daily quota (default 24, configurable, raises with reason
-  ``daily_quota``)
+- per-user daily quota (default 24 runs per UTC day, configurable, raises
+  with reason ``daily_quota``)
 - a synthetic scan body that records 2 dry-run actions and a summary,
   proving the HTTP plumbing and isolation invariants without touching
   Immich.
@@ -63,8 +63,9 @@ class SubmittedScan:
 
 
 def _today_start_iso(now: datetime | None = None) -> str:
-    now = now or datetime.now(UTC)
-    return now.strftime("%Y-%m-%dT00:00:00")
+    # Same text form and time zone as SQLite's CURRENT_TIMESTAMP in started_at.
+    now = (now or datetime.now(UTC)).astimezone(UTC)
+    return now.strftime("%Y-%m-%d 00:00:00")
 
 
 def submit_scan(
@@ -88,12 +89,13 @@ def submit_scan(
     SubmittedScan
     """
     scoped = store.with_user(user_id)
-    if scoped.has_active_run():
-        raise ScanRejected("concurrency_cap")
-    if scoped.runs_started_today(since_iso=_today_start_iso()) >= daily_quota:
-        raise ScanRejected("daily_quota")
-    run_id = scoped.start_run(dry_run=True, command="scan")
-    scoped.write_audit(action="scan.start", run_id=run_id)
+    with store.write_transaction():
+        if scoped.has_active_run():
+            raise ScanRejected("concurrency_cap")
+        if scoped.runs_started_today(since_iso=_today_start_iso()) >= daily_quota:
+            raise ScanRejected("daily_quota")
+        run_id = scoped.start_run(dry_run=True, command="scan")
+        scoped.write_audit(action="scan.start", run_id=run_id)
     if runner is None:
         runner = synthetic_runner
     thread = threading.Thread(
