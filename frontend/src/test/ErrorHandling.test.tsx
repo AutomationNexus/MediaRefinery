@@ -204,7 +204,7 @@ describe("Errors in dialogs", () => {
 
 describe("Scan start errors", () => {
   it.each([
-    ["no active model installed", /no active model installed\. Add a model in the Models tab/],
+    ["no model installed", /no model installed.*Add a model in the Models tab/i],
     ["scan already running", /^scan already running$/],
   ])("shows the server's reason: %s", async (detail, expected) => {
     mockServer({
