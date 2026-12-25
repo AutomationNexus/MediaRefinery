@@ -78,12 +78,15 @@ def _run_server(*, port: int, coverage_name: str):
         ]
     except ImportError:
         pass
+    # A file, not a pipe: nobody reads a pipe while the tests run, and a full
+    # one blocks the server.
+    stderr_log = tempfile.TemporaryFile()
     proc = subprocess.Popen(
         cmd,
         cwd=repo_root,
         env=env,
         stdout=subprocess.DEVNULL,
-        stderr=subprocess.PIPE,
+        stderr=stderr_log,
     )
 
     base_url = f"http://127.0.0.1:{port}"
@@ -91,7 +94,8 @@ def _run_server(*, port: int, coverage_name: str):
     last_error: Exception | None = None
     while time.monotonic() < deadline:
         if proc.poll() is not None:
-            stderr_out = proc.stderr.read().decode(errors="replace") if proc.stderr else ""
+            stderr_log.seek(0)
+            stderr_out = stderr_log.read().decode(errors="replace")
             shutil.rmtree(runtime_dir, ignore_errors=True)
             pytest.fail(
                 f"MediaRefinery exited early with code {proc.returncode}"

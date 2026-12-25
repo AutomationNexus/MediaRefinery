@@ -104,19 +104,36 @@ describe("Ended session", () => {
     await screen.findByRole("tab", { name: "Audit" });
 
     routes["GET /api/audit"] = { status: 401, body: { detail: "session expired" } };
+    routes["GET /api/me"] = { status: 401 };
     await userEvent.click(screen.getByRole("tab", { name: "Audit" }));
 
     await screen.findByRole("heading", { name: /Sign in to MediaRefinery/ });
     expect(screen.getByRole("status")).toHaveTextContent(/session has ended/);
   });
 
+  it("stays signed in when only one request is refused", async () => {
+    const routes = mockServer();
+    render(<App />);
+    await screen.findByRole("tab", { name: "Audit" });
+
+    routes["GET /api/audit"] = { status: 401 };
+    await userEvent.click(screen.getByRole("tab", { name: "Audit" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/audit/);
+    const meCalls = () =>
+      vi.mocked(fetch).mock.calls.filter(([url]) => String(url) === "/api/me").length;
+    await waitFor(() => expect(meCalls()).toBe(2));
+    expect(screen.getByRole("tab", { name: "Audit" })).toBeInTheDocument();
+  });
+
   it("goes back to the sign-in when a change answers 401", async () => {
-    mockServer({
+    const routes = mockServer({
       "POST /api/scans/7/undo": { status: 401, body: { detail: "session revoked" } },
     });
     render(<App />);
     await userEvent.click(await screen.findByRole("button", { name: "Undo" }));
     const dialog = await screen.findByRole("dialog");
+    routes["GET /api/me"] = { status: 401 };
     await userEvent.click(within(dialog).getByRole("button", { name: "Undo" }));
 
     await screen.findByRole("heading", { name: /Sign in to MediaRefinery/ });
@@ -145,8 +162,9 @@ describe("Ended session", () => {
       status: 401,
       body: { detail: "no active session" },
     };
+    routes["GET /api/me"] = { status: 401 };
     await expect(unlockLockedFolder(7, "0000")).rejects.toThrow("generic");
-    expect(ended).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(ended).toHaveBeenCalledTimes(1));
     stop();
   });
 });

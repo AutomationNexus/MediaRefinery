@@ -78,8 +78,22 @@ export function onSessionExpired(listener: () => void): () => void {
   };
 }
 
+// One refused request does not have to mean an ended session, so ask the
+// server once more before the user is sent away.
+let sessionCheck: Promise<void> | null = null;
+
+async function confirmSessionEnded(): Promise<void> {
+  try {
+    if ((await getMe()) === null) sessionExpiredListener?.();
+  } catch {
+    // No answer about the session: the caller shows its own error.
+  } finally {
+    sessionCheck = null;
+  }
+}
+
 function checkSession(resp: Response): Response {
-  if (resp.status === 401) sessionExpiredListener?.();
+  if (resp.status === 401) sessionCheck ??= confirmSessionEnded();
   return resp;
 }
 
