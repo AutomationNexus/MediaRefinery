@@ -275,21 +275,70 @@ class UserRecord:
     is_admin: bool
 
 
-class _Connection(sqlite3.Connection):
-    """Connection that gives the write lock back when a statement fails.
+class _Cursor(sqlite3.Cursor):
+    """Cursor that reads rows under the lock of its connection."""
 
-    Without the rollback the transaction of the failed statement stays open,
-    and every other thread waits for it until its busy timeout ends.
+    connection: _Connection
+
+    def __next__(self) -> Any:
+        with self.connection.guard:
+            return super().__next__()
+
+    def fetchone(self) -> Any:
+        with self.connection.guard:
+            return super().fetchone()
+
+    def fetchall(self) -> list[Any]:
+        with self.connection.guard:
+            return super().fetchall()
+
+
+class _Connection(sqlite3.Connection):
+    """Connection of one thread that another thread may close at any time.
+
+    Closing a connection while a statement runs on it crashes the process, so
+    every use holds ``guard`` and :meth:`close` waits for it.
+
+    A statement that fails gives the write lock back. Without the rollback its
+    transaction stays open, and every other thread waits for it until its busy
+    timeout ends.
     """
 
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        self.guard = threading.RLock()
+        super().__init__(*args, **kwargs)
+
+    def cursor(self, factory: Any = _Cursor) -> Any:
+        with self.guard:
+            return super().cursor(factory)
+
     def execute(self, *args: Any) -> sqlite3.Cursor:
-        """Run one statement; on a database error roll back and re-raise."""
-        try:
-            return super().execute(*args)
-        except sqlite3.Error:
-            if self.in_transaction:
-                self.rollback()
-            raise
+        with self.guard:
+            try:
+                return super().execute(*args)
+            except sqlite3.DatabaseError:
+                super().rollback()
+                raise
+
+    def executescript(self, sql_script: str, /) -> sqlite3.Cursor:
+        with self.guard:
+            return super().executescript(sql_script)
+
+    def commit(self) -> None:
+        with self.guard:
+            super().commit()
+
+    def rollback(self) -> None:
+        with self.guard:
+            super().rollback()
+
+    def close(self) -> None:
+        with self.guard:
+            super().close()
+
+    def __exit__(self, *exc_info: Any) -> Any:
+        with self.guard:
+            return super().__exit__(*exc_info)
 
 
 def _atomic(

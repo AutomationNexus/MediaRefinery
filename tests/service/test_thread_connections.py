@@ -185,6 +185,31 @@ def test_close_closes_the_connections_of_all_threads(store):
         thread.join(timeout=30)
 
 
+def test_close_waits_for_the_running_statement(tmp_path):
+    """Closing while other threads use the store ends their work with an error."""
+    for n in range(4):
+        db = StateStore(tmp_path / f"{n}.db")
+        db.initialize()
+        db.upsert_user(user_id="alice", email="alice@example.invalid")
+        start = threading.Barrier(5)
+
+        def work(db: StateStore = db, start: threading.Barrier = start) -> None:
+            scoped = db.with_user("alice")
+            start.wait(timeout=30)
+            with pytest.raises(sqlite3.ProgrammingError):
+                while True:
+                    scoped.write_audit(action="work")
+                    scoped.list_audit()
+
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            running = [pool.submit(work) for _ in range(4)]
+            start.wait(timeout=30)
+            time.sleep(0.02)
+            db.close()
+            for future in running:
+                future.result(timeout=30)
+
+
 @pytest.mark.filterwarnings("ignore::pytest.PytestUnhandledThreadExceptionWarning")
 @pytest.mark.parametrize("fails", [False, True])
 def test_scan_thread_closes_its_connection(store, fails):
