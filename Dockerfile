@@ -3,7 +3,7 @@
 # runtime. No secrets are baked into the image.
 
 # ---------- Stage 1: build the dashboard bundle ----------
-FROM node:24-bookworm-slim AS frontend
+FROM node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS frontend
 
 WORKDIR /build/frontend
 
@@ -21,13 +21,12 @@ COPY frontend/ ./
 RUN npm run build
 
 # ---------- Stage 2: service-mode runtime ----------
-FROM python:3.11-slim AS runtime
+FROM python:3.11-slim@sha256:460ebf263e489b10d56154d7e3f4380623a3dbbb28c1c71d49a0a9766864801d AS runtime
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 
 WORKDIR /app
-ARG MEDIAREFINERY_INSTALL_TARGET=".[service,onnx,ocr]"
 
 RUN groupadd --system mediarefinery \
     && useradd --system --gid mediarefinery --home-dir /app mediarefinery
@@ -35,6 +34,12 @@ RUN groupadd --system mediarefinery \
 RUN apt-get update \
     && apt-get install --no-install-recommends --yes ffmpeg curl \
     && rm -rf /var/lib/apt/lists/*
+
+# Every package is pinned with its hash. The lock files are made for Python 3.11
+# on linux/amd64; the command to remake one is in its first lines.
+COPY requirements.txt requirements-build.txt ./
+RUN python -m pip install --no-cache-dir --require-hashes -r requirements.txt \
+    && python -m pip install --no-cache-dir --require-hashes -r requirements-build.txt
 
 COPY pyproject.toml README.md LICENSE ./
 COPY src ./src
@@ -44,7 +49,11 @@ COPY docs/models ./docs/models
 # wheel install picks it up under mediarefinery/web/.
 COPY --from=frontend /build/src/mediarefinery/web/ ./src/mediarefinery/web/
 
-RUN python -m pip install --no-cache-dir "${MEDIAREFINERY_INSTALL_TARGET}"
+# Nothing is resolved or downloaded here. pip check and the import fail the build
+# when a lock file misses a package.
+RUN python -m pip install --no-cache-dir --no-deps --no-build-isolation ".[service,onnx,ocr]" \
+    && python -m pip check \
+    && python -c "import mediarefinery.service.app, onnxruntime, rapidocr_onnxruntime"
 
 RUN mkdir -p /config /data/state /data/tmp /data/reports \
     && chown -R mediarefinery:mediarefinery /app /config /data

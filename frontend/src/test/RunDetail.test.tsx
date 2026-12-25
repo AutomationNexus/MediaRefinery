@@ -102,3 +102,13 @@ describe("Run detail reason", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(/interrupted/);
   });
 });
+
+describe("Run detail that cannot be loaded", () => {
+  it("says so in a plain sentence", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 500 })));
+    render(<RunDetail runId={7} onBack={() => {}} />);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /^The run could not be loaded\. Go back and open it again\.$/,
+    );
+  });
+});

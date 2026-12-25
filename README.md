@@ -24,11 +24,15 @@ The public product is the web service: a FastAPI backend, React dashboard, SQLit
 - Optional local OCR through a pinned RapidOCR/PaddleOCR ONNX bundle.
 - Immich Smart Search integration with local metadata/OCR fallback.
 - Local event groups that can be renamed, merged, split, reset, and audited without changing Immich media.
-- Safe actions only: review album, tag, manual review, and Immich Locked Folder. Automatic delete and trash actions are not supported.
+- Scans of the service change nothing in Immich: they only record the action they would take (review album, tag, manual review, or Locked Folder). Delete and trash actions are not supported.
 
 ## Status
 
+Scans of the service only record what they would do. They add no asset to an album, set no tag, and move nothing to the Locked Folder. The command line is the exception: `python -m mediarefinery scan --immich-http` with `actions.dry_run: false` in its config file carries these actions out in Immich.
+
 Current release: see the [GitHub Releases page](https://github.com/automationnexus/MediaRefinery/releases) for the latest tagged version.
+
+Tested with Immich `2.7.5` only, last on 2026-05-11. Newer versions, such as 3.x and 4.x, are not tested: the readiness check then reports `degraded`, and nobody has checked whether sign-in and scans work. See [Immich compatibility](docs/reference/immich-api-compat.md).
 
 MediaRefinery is ready for self-hosted review workflows, but classification, OCR, subtype labels, and semantic search are probabilistic signals. Treat results as queues for human review, not as final truth.
 
@@ -37,20 +41,29 @@ MediaRefinery is ready for self-hosted review workflows, but classification, OCR
 The published image is available from GHCR:
 
 ```bash
-docker run --rm \
+docker run -d \
   --name mediarefinery \
   -p 8765:8765 \
   -v mediarefinery_data:/data \
   ghcr.io/automationnexus/mediarefinery:latest
 ```
 
-Open `http://localhost:8765`, complete the setup wizard, then set **Immich URL** and **public base URL** in system settings and restart the container (`config.db` is seeded on first boot under `/data/databases/`). If Immich is not at `http://immich:2283`, set its URL before the first sign-in, see [installation](docs/getting-started/installation.md#docker-compose).
+Tell MediaRefinery where Immich is. Sign-in needs Immich, so do this before you open the dashboard. Put in your own address:
+
+```bash
+docker exec mediarefinery python -c "from pathlib import Path; from mediarefinery.settings.load import ensure_config_db_seeded; ensure_config_db_seeded(Path('/data')).upsert('system.immich_base_url', 'https://immich.example.com')"
+docker restart mediarefinery
+```
+
+Open `http://localhost:8765` and complete the setup wizard. When you use another address for the dashboard, set the **public base URL** in the system settings and restart the container.
 
 For a Compose-based local setup:
 
 ```bash
 docker compose -f templates/docker-compose.example.yml up -d --build
 ```
+
+Then set the Immich address with the same two commands.
 
 Read [docs/getting-started/installation.md](docs/getting-started/installation.md) before using the service for real users, especially the notes about `/data`, `config.db`, `master.key`, HTTPS, and upgrades.
 
@@ -72,9 +85,9 @@ MediaRefinery stores derived review state in SQLite: scan history, action audit 
 
 It does not store Immich originals, thumbnails, OCR crops, extracted video frames, passwords, or Locked Folder PINs.
 
-Back up `/data/state.db` and `/data/master.key` together. Without the matching master key, encrypted tokens and API keys cannot be recovered.
+Back up `/data/state.db`, `/data/databases/config.db`, and `/data/master.key` together. Without the matching master key, encrypted tokens and API keys cannot be recovered.
 
-A copy of `state.db` taken while MediaRefinery runs is not a complete backup: the newest changes can still be in the write-ahead files `state.db-wal` and `state.db-shm` next to it. Stop the service first and copy the whole data directory, or use the SQLite online backup described in [Operations](docs/admin/operations.md#backup).
+A copy of `state.db` taken while MediaRefinery runs is not a complete backup: the newest changes can still be in the write-ahead files `state.db-wal` and `state.db-shm` next to it. Use the commands in [Operations](docs/admin/operations.md#backup).
 
 ## Documentation
 
@@ -82,7 +95,7 @@ A copy of `state.db` taken while MediaRefinery runs is not a complete backup: th
 |------|----------|
 | Documentation hub | [docs/README.md](docs/README.md) |
 | Install or upgrade | [docs/getting-started/installation.md](docs/getting-started/installation.md) |
-| Configure environment and dashboard settings | [docs/admin/configuration.md](docs/admin/configuration.md) |
+| Configure system and dashboard settings | [docs/admin/configuration.md](docs/admin/configuration.md) |
 | Use the dashboard | [docs/guides/dashboard.md](docs/guides/dashboard.md) |
 | Manage classifier, OCR, and subtype models | [docs/guides/models.md](docs/guides/models.md) |
 | Operate backups, health checks, and production settings | [docs/admin/operations.md](docs/admin/operations.md) |

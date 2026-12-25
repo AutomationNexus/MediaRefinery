@@ -41,8 +41,8 @@ export default function RunDetail({ runId, onBack }: Props) {
       try {
         const detail = await getScan(runId);
         if (!cancelled) setRun(detail);
-      } catch (err) {
-        if (!cancelled) setError((err as Error).message);
+      } catch {
+        if (!cancelled) setError(t("runs.detail.load_error"));
       }
     })();
     return () => {

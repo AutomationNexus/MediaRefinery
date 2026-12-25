@@ -105,7 +105,7 @@ Example payload shape:
 
 Registration copies the model into managed storage, computes SHA256, and activates the `adult_subtype` slot. Outputs outside 0 to 1 are treated as raw scores and scaled to values that add up to 1. Unknown outputs fail closed. Low-confidence top labels enter `review_needed`.
 
-Subtype labels do not trigger automatic policy actions. They are review signals attached to assets that the primary classifier has already marked sensitive.
+Subtype labels do not select a policy action. They are review signals attached to assets that the primary classifier has already marked sensitive.
 
 ## Uninstalling
 

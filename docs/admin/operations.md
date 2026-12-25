@@ -42,7 +42,7 @@ Notes:
 - `/data` must persist across container recreates.
 - `/config` is reserved for future operator-mounted service configuration.
 - The Dockerfile installs service, ONNX classifier, and OCR runtime dependencies.
-- `system.media_sampling.enabled` is true in `config.db`. With sampling enabled, originals are downloaded through Immich to a bounded temp file, sampled with ffmpeg, classified with the active model's video aggregation strategy, and deleted after analysis. Oversized, too-long, missing-ffmpeg, and extraction failures fall back to preview classification and are recorded in asset analysis.
+- Video and GIF sampling is off by default (`system.media_sampling.enabled`). With sampling enabled, originals are downloaded through Immich to a bounded temp file, sampled with ffmpeg, classified with the active model's video aggregation strategy, and deleted after analysis. Oversized, too-long, missing-ffmpeg, and extraction failures fall back to preview classification and are recorded in asset analysis.
 - OCR runs locally when the `rapidocr-ppocrv5-english-onnx` bundle is installed from the catalog and `system.ocr.enabled` is true.
 - Adult subtype classification is a separate optional model slot. The curated catalog does not ship an act-level model; admins can register a local ONNX profile with explicit output labels, thresholds, preprocessing, and an acknowledgement from the Models tab.
 - Semantic asset search calls Immich `POST /api/search/smart` with the signed-in user's bearer token when the dashboard search mode is `semantic`. Returned Immich assets are mapped back to rows already visible to that MediaRefinery user; unknown or other-user rows are skipped. If Immich Smart Search is missing or unavailable, the response falls back to local metadata/OCR search and labels the source as `metadata_fallback`.
@@ -56,32 +56,54 @@ Resolution order:
 1. `/data/master.key`, exactly 32 raw bytes.
 2. First-run generation of `/data/master.key` with mode `0600`.
 
-Back up `state.db` and `master.key` together. A database backup without the matching key cannot decrypt stored Immich tokens or API keys.
+Back up `state.db`, `databases/config.db`, and `master.key` together. A database backup without the matching key cannot decrypt stored Immich tokens or API keys.
 
 ## Upgrade Notes
 
-Before upgrading, stop the service and back up `/data/state.db` plus `/data/master.key` from the same point in time.
+Before upgrading, stop the service and make a [cold backup](#cold-backup-recommended). It must contain `/data/state.db`, `/data/databases/config.db`, and `/data/master.key` from the same point in time.
 
 If an older service install used `/data/state-v2.db`, rename it to `/data/state.db` while the service is stopped. Keep the matching master key.
 
 ## Backup
 
-The database runs in write-ahead mode: the newest changes can still be in `state.db-wal` next to `state.db`. For a running service, use SQLite's online backup API; a copy of `state.db` alone is not complete:
+A complete backup holds three files from the same point in time: `state.db`, `databases/config.db`, and `master.key`. The cold backup also contains the rest of `/data`, such as installed models.
+
+The backup and restore commands are for a Linux or macOS shell, not for PowerShell.
+
+### Cold backup (recommended)
+
+Stop the service and pack the whole data directory. `--volumes-from` takes the volume the container really uses, whatever its name is:
 
 ```bash
-docker exec mediarefinery sqlite3 /data/state.db \
-  ".backup '/data/backups/state.$(date -u +%Y%m%dT%H%M%SZ).db'"
+mkdir -p backups
+docker stop mediarefinery
+docker run --rm --volumes-from mediarefinery -v "$PWD/backups:/out" alpine \
+  tar czf "/out/data-$(date -u +%Y%m%dT%H%M%SZ).tgz" -C / data
+docker start mediarefinery
 ```
 
-If `sqlite3` is not present in the image, use a sidecar container with the `/data` volume mounted.
-
-Cold backup:
+Look into the file before you rely on it. The list must contain `data/state.db`, `data/databases/config.db`, and `data/master.key`:
 
 ```bash
-docker compose -f templates/docker-compose.example.yml stop mediarefinery
-docker run --rm -v mediarefinery_data:/data -v "$PWD/backups:/out" \
-  alpine sh -c "tar czf /out/data-$(date -u +%Y%m%dT%H%M%SZ).tgz -C / data"
-docker compose -f templates/docker-compose.example.yml start mediarefinery
+tar tzf backups/data-20260101T000000Z.tgz
+```
+
+A container started with `docker run --rm` is gone after the stop. In that case use `-v mediarefinery_data:/data` (your volume name) instead of `--volumes-from mediarefinery`, and start the service again with your `docker run` command.
+
+### Backup while the service runs
+
+The database runs in write-ahead mode: the newest changes can still be in `state.db-wal` next to `state.db`, so a plain copy of `state.db` is not complete. SQLite's online backup makes a complete copy:
+
+```bash
+docker exec mediarefinery python -c "import pathlib, sqlite3; pathlib.Path('/data/backups').mkdir(exist_ok=True); [sqlite3.connect('/data/' + name).backup(sqlite3.connect('/data/backups/' + name.split('/')[-1])) for name in ('state.db', 'databases/config.db')]"
+```
+
+The copies of both databases are then in `/data/backups`; the next run overwrites them. Copy them out of the volume, together with the key:
+
+```bash
+mkdir -p backups/online
+docker cp mediarefinery:/data/backups/. backups/online
+docker cp mediarefinery:/data/master.key backups/online/
 ```
 
 Encrypt backups at rest. They contain secrets.
@@ -89,10 +111,43 @@ Encrypt backups at rest. They contain secrets.
 ## Restore
 
 1. Stop the service.
-2. Delete `state.db-wal` and `state.db-shm` in the data directory if they exist, then restore `state.db` and `master.key` from the same backup snapshot. If that snapshot holds a `state.db-wal`, restore it too.
+2. Delete `state.db-wal` and `state.db-shm` in the data directory if they exist, then restore `state.db`, `databases/config.db`, and `master.key` from the same backup snapshot. If that snapshot holds a `state.db-wal`, restore it too.
 3. Ensure the service user can read/write the data directory and that `master.key` is not world-readable.
 4. Start the service.
-5. Check `/api/health` and then test login with one known account.
+5. Check `/api/health/ready` and then test login with one known account.
+
+First make a [cold backup](#cold-backup-recommended) of the present data, so that you can go back. On a new machine, create the container first with `docker compose -f templates/docker-compose.example.yml create`.
+
+### From a cold backup
+
+Steps 1 to 4 are as follows. Put in the name of your backup file, in both places:
+
+```bash
+docker stop mediarefinery &&
+docker run --rm --volumes-from mediarefinery -v "$PWD/backups:/in:ro" alpine \
+  sh -c "tar tzf /in/data-20260101T000000Z.tgz data/state.db >/dev/null && rm -f /data/state.db-wal /data/state.db-shm && tar xzf /in/data-20260101T000000Z.tgz -C /" &&
+docker start mediarefinery
+```
+
+The first `tar` reads the whole archive. If the file is missing or damaged, the command ends there and your data stays as it is; start the service again with `docker start mediarefinery`.
+
+### From a backup made while the service ran
+
+With the three files in `backups/online`, steps 1 to 4 are as follows. The files get the owner of the data directory, which is the service user:
+
+```bash
+docker stop mediarefinery &&
+docker run --rm --volumes-from mediarefinery -v "$PWD/backups/online:/in:ro" alpine sh -c '
+  cd /in && test -s state.db && test -s config.db && test -s master.key &&
+  mkdir -p /data/databases &&
+  rm -f /data/state.db-wal /data/state.db-shm &&
+  cp state.db master.key /data/ && cp config.db /data/databases/ &&
+  chown "$(stat -c %u:%g /data)" /data/state.db /data/master.key /data/databases /data/databases/config.db &&
+  chmod 600 /data/master.key' &&
+docker start mediarefinery
+```
+
+If one of the three files is missing or empty, nothing is changed.
 
 ## Health
 

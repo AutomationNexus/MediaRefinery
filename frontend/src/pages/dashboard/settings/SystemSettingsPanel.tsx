@@ -51,6 +51,12 @@ function failedText(key: string, err: unknown): string {
   return `${reason}.`;
 }
 
+// 502 and above (also 520 to 524) come from a proxy, not from the server, so
+// the change may still be stored.
+function answerLost(err: unknown): boolean {
+  return !(err instanceof ApiError) || err.status >= 502;
+}
+
 export default function SystemSettingsPanel() {
   const [form, setForm] = useState<SystemConfig | null>(null);
   const [saving, setSaving] = useState(false);
@@ -59,15 +65,19 @@ export default function SystemSettingsPanel() {
   const [invalidKey, setInvalidKey] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
+  async function loadForm() {
+    const cfg = await getSystemConfig();
+    setForm({
+      ...cfg,
+      media_sampling: { ...defaultSampling(), ...cfg.media_sampling },
+      ocr: { ...defaultOcr(), ...cfg.ocr },
+    });
+  }
+
   useEffect(() => {
     (async () => {
       try {
-        const cfg = await getSystemConfig();
-        setForm({
-          ...cfg,
-          media_sampling: { ...defaultSampling(), ...cfg.media_sampling },
-          ocr: { ...defaultOcr(), ...cfg.ocr },
-        });
+        await loadForm();
       } catch (err) {
         setLoadError(
           err instanceof ApiError && err.status === 403
@@ -146,11 +156,23 @@ export default function SystemSettingsPanel() {
       setSavedText(t(restart ? "settings.system.saved_restart" : "settings.saved"));
     } catch (err) {
       if (err instanceof ApiError && err.status === 422) setInvalidKey(key);
+      const lost = answerLost(err);
       const parts = [
-        failedText(key, err),
-        t(stored > 0 ? "settings.system.error.stored" : "settings.system.error.none_stored"),
+        lost
+          ? t("settings.system.error.unknown", { field: t(FIELD_LABELS[key] ?? key) })
+          : failedText(key, err),
       ];
+      if (stored > 0) parts.push(t("settings.system.error.stored"));
+      else if (!lost) parts.push(t("settings.system.error.none_stored"));
       if (restart) parts.push(t("settings.system.error.restart"));
+      if (lost) {
+        try {
+          await loadForm();
+          parts.push(t("settings.system.error.reloaded"));
+        } catch {
+          parts.push(t("settings.system.error.not_reloaded"));
+        }
+      }
       setError(parts.join(" "));
     } finally {
       setSaving(false);

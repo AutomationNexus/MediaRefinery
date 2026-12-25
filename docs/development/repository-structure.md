@@ -16,6 +16,9 @@ MediaRefinery keeps the root focused on project entry points and community files
 | `LICENSE` | MIT license. |
 | `Dockerfile` | Production image build. |
 | `pyproject.toml` | Python package metadata and tooling configuration. |
+| `requirements.txt`, `requirements-build.txt` | Pinned packages with hashes for the image (Python 3.11, `linux/amd64`). |
+| `requirements-ci.txt` | Pinned packages with hashes for CI. |
+| `requirements-build.in`, `requirements-dev-frontend.txt` | Sources for the pinned files. Each pinned file starts with the command that makes it. |
 
 ## Source And Tests
 
@@ -44,9 +47,9 @@ MediaRefinery keeps the root focused on project entry points and community files
 
 | Path | Purpose |
 |------|---------|
-| `.github/workflows/ci.yml` | Backend tests, linting, type checks, package smoke, and Docker smoke. |
-| `.github/workflows/frontend.yml` | Frontend type checks, tests, and build. |
-| `.github/workflows/release.yml` | Multi-arch GHCR image publish and GitHub Release creation on tags. |
+| `.github/workflows/ci.yml` | Backend tests, linting, browser tests, security checks, and frontend type checks, tests, and build. |
+| `.github/workflows/release.yml` | Publishes the image for `linux/amd64` to GHCR and creates the GitHub Release. |
+| `.github/dependabot.yml` | Weekly dependency update pull requests to `dev`. |
 | `.github/ISSUE_TEMPLATE/` | Public issue templates. |
 | `.github/PULL_REQUEST_TEMPLATE.md` | Pull request checklist. |
 | `.github/CODEOWNERS` | Optional review routing. |

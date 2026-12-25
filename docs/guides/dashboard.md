@@ -53,10 +53,9 @@ Start scans from the dashboard. Each scan:
 - classifies previews with the active local model;
 - optionally samples bounded video/GIF frames when enabled;
 - optionally extracts OCR text when an OCR model is installed;
-- records derived analysis and actions in SQLite;
-- writes safe actions to Immich only when policy and mode allow it.
+- records derived analysis, and the actions your policies ask for, in SQLite.
 
-The first setup scan is dry-run oriented so you can review behavior before relying on actions.
+Scans of the service change nothing in Immich. Each one is a dry run that only records what it would do, and no setting of the service switches this off. The command line is the exception: `python -m mediarefinery scan --immich-http` with `actions.dry_run: false` in its config file carries the actions out.
 
 ## Runs
 
@@ -68,9 +67,9 @@ Open a run to see:
 - start and end times;
 - action names;
 - target asset IDs;
-- success, dry-run, or error outcome.
+- outcome: only recorded, undone, or failed.
 
-Undo marks successful actions as reverted in the audit log. Locked Folder moves can be reverted through the Locked Folder PIN flow. Tag and album writes are not automatically removed at the Immich source.
+Undo marks the actions of a run as undone in the MediaRefinery record. It changes nothing in Immich.
 
 ## Assets
 
@@ -126,13 +125,13 @@ Settings include:
 - Locked Folder revert flow;
 - account deletion.
 
-Policy actions are deliberately limited to safe review actions. Automatic delete and trash are not supported.
+Policies decide which action a scan records for a category. Delete and trash are not supported.
 
 ## Locked Folder
 
-Forward moves to Immich Locked Folder use your stored Immich API key.
+This version moves nothing to the Immich Locked Folder. A scan only records that it would do so.
 
-Reverting Locked Folder moves requires your Immich Locked Folder PIN. The PIN is sent to Immich for the single request and is not stored, logged, or returned.
+Settings can still reverse moves that a run really made. No scan of this version makes one, so the list there is normally empty. Reversing requires your Immich Locked Folder PIN. The PIN is sent to Immich for the single request and is not stored, logged, or returned.
 
 ## Audit
 
@@ -140,8 +139,7 @@ The Audit tab records important state changes and actions, including:
 
 - login/session events;
 - model installs and license acceptance;
-- scan starts and finishes;
-- action attempts;
+- scan starts and finishes, and Locked Folder moves a scan recorded;
 - event edits;
 - account purge activity.
 
@@ -149,9 +147,8 @@ Audit rows are scoped to the current user. When a user deletes their MediaRefine
 
 ## Safe Use Tips
 
-- Start with dry-run style policies.
-- Review a small scan before enabling Immich write actions.
-- Keep `/data/state.db` and `/data/master.key` backed up together.
+- Look through the results of your first scan before you refine categories and policies.
+- Keep `/data/state.db`, `/data/databases/config.db`, and `/data/master.key` backed up together.
 - Use HTTPS for real users.
 - Treat OCR text and people names as sensitive metadata.
 - Keep model licenses and model provenance under review.
