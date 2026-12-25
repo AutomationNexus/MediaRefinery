@@ -46,7 +46,7 @@ This backend proxy shape is the implementation today. Earlier notes that describ
 
 ## API-Key Permission Expectations
 
-A scan reads from Immich and writes nothing. A user API key needs permissions equivalent to:
+A scan of the service reads from Immich and writes nothing. A user API key needs permissions equivalent to:
 
 - `asset.read`
 - `asset.view`

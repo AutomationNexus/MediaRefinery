@@ -55,7 +55,7 @@ Start scans from the dashboard. Each scan:
 - optionally extracts OCR text when an OCR model is installed;
 - records derived analysis, and the actions your policies ask for, in SQLite.
 
-A scan changes nothing in Immich. Every scan is a dry run: this version only records what it would do. There is no setting that switches this off.
+Scans of the service change nothing in Immich. Each one is a dry run that only records what it would do, and no setting of the service switches this off. The command line is the exception: `python -m mediarefinery scan --immich-http` with `actions.dry_run: false` in its config file carries the actions out.
 
 ## Runs
 

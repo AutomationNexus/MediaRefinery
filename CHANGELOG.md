@@ -35,10 +35,11 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) an
 
 ### Documentation
 
-- The docs and the dashboard say that a scan only records actions and changes nothing in Immich. This was already so; earlier texts promised albums, tags, and Locked Folder moves.
+- The docs and the dashboard say that scans of the service only record actions and change nothing in Immich. This was already so; earlier texts promised albums, tags, and Locked Folder moves. A scan from the command line can still carry actions out.
 - The API key needs fewer permissions than the docs listed: `asset.read` and `asset.view`, plus `asset.download` for video and GIF sampling.
 - One command sets the Immich address before the first sign-in, for Docker and Compose. Commands that did not exist are corrected.
 - The backup commands work for Compose installs, and a backup includes the system settings. Before, the Compose example could pack an empty volume. Check your existing backups.
+- The docs have restore commands for both kinds of backup, and the upgrade steps replace the container, so that the new image really runs.
 - The docs name the only tested Immich version, `2.7.5`.
 
 ## [0.0.1] to [0.0.13] - 2026-06-19 to 2026-12-21

@@ -63,7 +63,7 @@ It can:
 
 It does not:
 
-- change anything in Immich: this version only records what it would do;
+- change anything in Immich: scans of the service only record what they would do (the [command line](admin/configuration.md#policies) can carry actions out);
 - automatically delete or trash media;
 - ship model weights in the repository or image;
 - upload media bytes to cloud inference services by default;

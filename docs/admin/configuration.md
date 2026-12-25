@@ -135,7 +135,7 @@ Changing categories can mark existing scan results for reclassification when the
 
 ### Policies
 
-Policies map categories to actions. A scan records the action for each matching asset and does not carry it out: this version writes nothing to Immich. Supported actions are:
+Policies map categories to actions. Scans of the service record the action for each matching asset and do not carry it out: they write nothing to Immich. The command line is the exception: `python -m mediarefinery scan --immich-http` with `actions.dry_run: false` in its config file carries the actions out. Supported actions are:
 
 - `no_action`
 - `manual_review`

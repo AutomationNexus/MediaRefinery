@@ -129,15 +129,30 @@ The first user to sign in after setup acceptance becomes the MediaRefinery admin
 
 ## Upgrading
 
-Before upgrading:
+1. Make a [cold backup](../admin/operations.md#cold-backup-recommended). It holds `/data/state.db`, `/data/databases/config.db`, and `/data/master.key` together.
+2. Replace the container. Starting the old container again would run the old image.
+3. Check `/api/health/ready`.
 
-1. Stop the service.
-2. Back up `/data/state.db`, `/data/databases/config.db`, and `/data/master.key` together.
-3. Pull or build the new image.
-4. Start the service.
-5. Check `/api/health/ready`.
+With `docker run`, remove the container and use the same `-p` and `-v` options as before:
 
-The commands are in [Backup](../admin/operations.md#backup).
+```bash
+docker pull ghcr.io/automationnexus/mediarefinery:latest &&
+docker stop mediarefinery &&
+docker rm mediarefinery &&
+docker run -d \
+  --name mediarefinery \
+  -p 8765:8765 \
+  -v mediarefinery_data:/data \
+  ghcr.io/automationnexus/mediarefinery:latest
+```
+
+With the Compose example, update your copy of the repository, then build and replace in one step:
+
+```bash
+docker compose -f templates/docker-compose.example.yml up -d --build
+```
+
+Both ways keep your data, because it is in the named volume and not in the container. A container started without `-v` for `/data` holds its data itself, and `docker rm` deletes it.
 
 Users upgrading from an older service install that used `/data/state-v2.db` should rename that file to `/data/state.db` while the service is stopped. Keep the matching `master.key`; encrypted sessions and API keys cannot be recovered without it.
 

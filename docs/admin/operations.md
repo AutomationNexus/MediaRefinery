@@ -68,6 +68,8 @@ If an older service install used `/data/state-v2.db`, rename it to `/data/state.
 
 A complete backup holds three files from the same point in time: `state.db`, `databases/config.db`, and `master.key`. The cold backup also contains the rest of `/data`, such as installed models.
 
+The backup and restore commands are for a Linux or macOS shell, not for PowerShell.
+
 ### Cold backup (recommended)
 
 Stop the service and pack the whole data directory. `--volumes-from` takes the volume the container really uses, whatever its name is:
@@ -96,7 +98,13 @@ The database runs in write-ahead mode: the newest changes can still be in `state
 docker exec mediarefinery python -c "import pathlib, sqlite3; pathlib.Path('/data/backups').mkdir(exist_ok=True); [sqlite3.connect('/data/' + name).backup(sqlite3.connect('/data/backups/' + name.split('/')[-1])) for name in ('state.db', 'databases/config.db')]"
 ```
 
-The copies of both databases are then in `/data/backups`. Move them to a safe place outside the volume, together with `/data/master.key`. The next run overwrites them.
+The copies of both databases are then in `/data/backups`; the next run overwrites them. Copy them out of the volume, together with the key:
+
+```bash
+mkdir -p backups/online
+docker cp mediarefinery:/data/backups/. backups/online
+docker cp mediarefinery:/data/master.key backups/online/
+```
 
 Encrypt backups at rest. They contain secrets.
 
@@ -108,14 +116,38 @@ Encrypt backups at rest. They contain secrets.
 4. Start the service.
 5. Check `/api/health/ready` and then test login with one known account.
 
-For a cold backup made with the commands above, steps 1 to 4 are as follows. Put in the name of your backup file. On a new machine, create the container first with `docker compose -f templates/docker-compose.example.yml create`.
+First make a [cold backup](#cold-backup-recommended) of the present data, so that you can go back. On a new machine, create the container first with `docker compose -f templates/docker-compose.example.yml create`.
+
+### From a cold backup
+
+Steps 1 to 4 are as follows. Put in the name of your backup file, in both places:
 
 ```bash
-docker stop mediarefinery
+docker stop mediarefinery &&
 docker run --rm --volumes-from mediarefinery -v "$PWD/backups:/in:ro" alpine \
-  sh -c "rm -f /data/state.db-wal /data/state.db-shm && tar xzf /in/data-20260101T000000Z.tgz -C /"
+  sh -c "tar tzf /in/data-20260101T000000Z.tgz data/state.db >/dev/null && rm -f /data/state.db-wal /data/state.db-shm && tar xzf /in/data-20260101T000000Z.tgz -C /" &&
 docker start mediarefinery
 ```
+
+The first `tar` reads the whole archive. If the file is missing or damaged, the command ends there and your data stays as it is; start the service again with `docker start mediarefinery`.
+
+### From a backup made while the service ran
+
+With the three files in `backups/online`, steps 1 to 4 are as follows. The files get the owner of the data directory, which is the service user:
+
+```bash
+docker stop mediarefinery &&
+docker run --rm --volumes-from mediarefinery -v "$PWD/backups/online:/in:ro" alpine sh -c '
+  cd /in && test -s state.db && test -s config.db && test -s master.key &&
+  mkdir -p /data/databases &&
+  rm -f /data/state.db-wal /data/state.db-shm &&
+  cp state.db master.key /data/ && cp config.db /data/databases/ &&
+  chown "$(stat -c %u:%g /data)" /data/state.db /data/master.key /data/databases /data/databases/config.db &&
+  chmod 600 /data/master.key' &&
+docker start mediarefinery
+```
+
+If one of the three files is missing or empty, nothing is changed.
 
 ## Health
 
