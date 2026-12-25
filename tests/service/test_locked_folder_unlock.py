@@ -107,17 +107,17 @@ def _login(client: TestClient) -> str:
     return client.cookies[CSRF_COOKIE_NAME]
 
 
-def _seed_locked_run(app, user_id: str = "user-alice") -> int:
+def _seed_locked_run(app, user_id: str = "user-alice", *, dry_run: bool = False) -> int:
     store = app.state.store
     scoped = store.with_user(user_id)
-    run_id = scoped.start_run(dry_run=False, command="scan")
+    run_id = scoped.start_run(dry_run=dry_run, command="scan")
     for asset_id in ("asset-1", "asset-2"):
         scoped.upsert_asset(asset_id=asset_id, media_type="image")
         scoped.record_action(
             run_id=run_id,
             asset_id=asset_id,
             action_name="move_to_locked_folder",
-            dry_run=False,
+            dry_run=dry_run,
             would_apply=True,
             success=True,
         )
@@ -253,6 +253,34 @@ def test_unlock_no_locked_actions_returns_400(app_state):
             headers={"X-CSRF-Token": csrf},
         )
         assert r.status_code == 400
+
+
+def test_unlock_of_a_dry_run_is_refused(app_state):
+    """A dry run moved nothing, so there is nothing to reverse in Immich."""
+    app, traffic = app_state
+    with TestClient(app) as client:
+        csrf = _login(client)
+        run_id = _seed_locked_run(app, dry_run=True)
+        r = client.post(
+            f"{API_PREFIX}/me/locked-folder/unlock",
+            json={"run_id": run_id, "pin": PIN_VALUE},
+            headers={"X-CSRF-Token": csrf},
+        )
+        assert r.status_code == 400
+        assert r.json()["detail"] == "no locked-folder actions to revert"
+        assert traffic["unlock_calls"] == 0
+        assert traffic["visibility_writes"] == []
+
+
+@pytest.mark.parametrize("dry_run", [True, False])
+def test_run_details_say_whether_an_action_was_a_dry_run(app_state, dry_run):
+    """The page needs the mark to list only runs that moved something."""
+    app, _ = app_state
+    with TestClient(app) as client:
+        _login(client)
+        run_id = _seed_locked_run(app, dry_run=dry_run)
+        actions = client.get(f"{API_PREFIX}/scans/{run_id}").json()["actions"]
+        assert [action["dry_run"] for action in actions] == [dry_run, dry_run]
 
 
 def test_unlock_unknown_run_returns_404(app_state):

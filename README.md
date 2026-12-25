@@ -44,7 +44,7 @@ docker run --rm \
   ghcr.io/automationnexus/mediarefinery:latest
 ```
 
-Open `http://localhost:8765`, complete the setup wizard, then set **Immich URL** and **public base URL** in system settings (`config.db` is seeded on first boot under `/data/databases/`).
+Open `http://localhost:8765`, complete the setup wizard, then set **Immich URL** and **public base URL** in system settings and restart the container (`config.db` is seeded on first boot under `/data/databases/`). If Immich is not at `http://immich:2283`, set its URL before the first sign-in, see [installation](docs/getting-started/installation.md#docker-compose).
 
 For a Compose-based local setup:
 
@@ -73,6 +73,8 @@ MediaRefinery stores derived review state in SQLite: scan history, action audit 
 It does not store Immich originals, thumbnails, OCR crops, extracted video frames, passwords, or Locked Folder PINs.
 
 Back up `/data/state.db` and `/data/master.key` together. Without the matching master key, encrypted tokens and API keys cannot be recovered.
+
+A copy of `state.db` taken while MediaRefinery runs is not a complete backup: the newest changes can still be in the write-ahead files `state.db-wal` and `state.db-shm` next to it. Stop the service first and copy the whole data directory, or use the SQLite online backup described in [Operations](docs/admin/operations.md#backup).
 
 ## Documentation
 

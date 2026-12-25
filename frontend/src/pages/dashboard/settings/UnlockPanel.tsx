@@ -2,6 +2,7 @@ import { Dialog } from "@headlessui/react";
 import { useEffect, useState } from "react";
 import {
   ApiError,
+  ScanAction,
   ScanSummary,
   UnlockResponse,
   getScan,
@@ -12,6 +13,14 @@ import { t } from "../../../lib/i18n";
 
 interface RunWithLocked {
   run: ScanSummary;
+}
+
+function movedToLockedFolder(action: ScanAction & { dry_run?: boolean }) {
+  return (
+    action.action_name === "move_to_locked_folder" &&
+    action.success === true &&
+    action.dry_run === false
+  );
 }
 
 export default function UnlockPanel() {
@@ -39,7 +48,7 @@ export default function UnlockPanel() {
         const filtered: RunWithLocked[] = [];
         for (const d of details) {
           if (!d) continue;
-          if (d.actions.some((a) => a.action_name === "move_to_locked_folder")) {
+          if (d.actions.some(movedToLockedFolder)) {
             filtered.push({ run: d.run });
           }
         }
@@ -184,7 +193,7 @@ export default function UnlockPanel() {
                 type="button"
                 onClick={submit}
                 disabled={busy || pin.length === 0}
-                className="rounded bg-amber-600 px-3 py-1 text-sm text-white hover:bg-amber-700 disabled:opacity-60"
+                className="rounded bg-amber-700 px-3 py-1 text-sm text-white hover:bg-amber-800 disabled:opacity-60"
               >
                 {busy ? t("settings.unlock.submitting") : t("settings.unlock.submit")}
               </button>

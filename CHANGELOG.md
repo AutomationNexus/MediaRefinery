@@ -6,8 +6,25 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) an
 
 ## [Unreleased]
 
+### Changed
+
+- The state database now runs in write-ahead mode. A copy of `state.db` alone, taken while the service runs, is not a complete backup; see the backup section in `docs/admin/operations.md`.
+
 ### Fixed
 
+- A state database written by a newer release is refused with a clear message and stays unchanged.
+- The service uses one database connection per thread.
+- A scan cut off by a restart is marked as failed at the next start (`error_code` `interrupted` in its summary), so a new scan can start.
+- The limit of 24 scans per user and day counts now. The day is the UTC day, and automatic and failed scans count too. Two start requests at the same moment start one scan.
+- An error from Immich for one asset no longer ends the scan. It is recorded and counted in `errors`, and the scan goes on. The scan stops when Immich rejects the API key or after 20 such errors in a row. The summary of a failed run has a short `error_code`, for example `immich_auth_failed` or `immich_unavailable`.
+- Auto-scan starts a scan only when Immich has an asset that is not analysed yet, and that scan skips assets already analysed with the same checksum and model. It asks by upload time, so an old photo uploaded today is found. A refused scan is tried again at the next poll. A scan started by hand still looks at every asset.
+- Auto-scan uses the stored API key of the user, so it goes on after a logout. `last_error_code` has the new values `api_key_required` and `api_key_rejected` instead of `no_active_session`, `session_decrypt_failed` and `upstream_session_expired`.
+- Without an active model no scan starts: `POST /api/scans` answers 409 `no model installed`, and auto-scan skips the user with `last_error_code` `no_active_model`. Before, such a scan stored two invented assets and reported success. Demo mode is unchanged.
+- The confidence of a classifier result is always between 0 and 1. Raw model scores were stored as they are, so the review queue for unsure results was wrong. The model catalog has the new field `output_kind`. Older results keep their values until the next scan started by hand.
+- System settings can only be read and changed by an admin, and a change needs the CSRF token. Only known settings with the right type are accepted; other changes answer 422. Demo mode and the ffmpeg path can only be changed on the server. The answer has `restart_required`, and the docs now say that a change needs a restart. Settings that are already stored stay as they are.
+- A new Immich API key replaces the stored one. Older keys of the same user are deleted from the database.
+- The confirm button of the Locked Folder dialog has enough contrast.
+- "Reverse Locked Folder moves" ignores dry runs and lists only runs that really moved an asset. The actions of a run in `GET /api/scans/{run_id}` have the new field `dry_run`.
 - Replaced the hardcoded `2.1.0` version strings in `__init__.py` and the FastAPI app factory with a dynamic lookup against installed package metadata, so the app's reported version always matches `pyproject.toml`/the actual release instead of drifting.
 - Corrected matching stale `2.1.0` references across docs (README, installation, operations, Immich compatibility, local development, maintainers guide) to stop asserting a specific unpublished version, and synced `frontend/package.json`/`package-lock.json`'s version field to the real current version. Note: the frontend version field is a manual, point-in-time sync — it isn't wired into the `bump-type` auto-versioning, which only updates `pyproject.toml`.
 

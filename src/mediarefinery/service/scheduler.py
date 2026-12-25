@@ -5,11 +5,11 @@ auto-scan polling:
 
 - per-user concurrency cap (one active scan; ``submit_scan`` raises
   :class:`ScanRejected` with reason ``concurrency_cap`` on duplicate)
-- per-user daily quota (default 24, configurable, raises with reason
-  ``daily_quota``)
+- per-user daily quota (default 24 runs per UTC day, configurable, raises
+  with reason ``daily_quota``)
 - a synthetic scan body that records 2 dry-run actions and a summary,
   proving the HTTP plumbing and isolation invariants without touching
-  Immich.
+  Immich. Only tests and demo mode use it.
 
 APScheduler is brought in as a dep but the synthetic scanner runs
 inline on a daemon thread; the APScheduler import is deferred so the
@@ -63,16 +63,17 @@ class SubmittedScan:
 
 
 def _today_start_iso(now: datetime | None = None) -> str:
-    now = now or datetime.now(UTC)
-    return now.strftime("%Y-%m-%dT00:00:00")
+    # Same text form and time zone as SQLite's CURRENT_TIMESTAMP in started_at.
+    now = (now or datetime.now(UTC)).astimezone(UTC)
+    return now.strftime("%Y-%m-%d 00:00:00")
 
 
 def submit_scan(
     *,
     store: StateStore,
     user_id: str,
+    runner: Callable[[StateStore, str, int], None],
     daily_quota: int = DEFAULT_DAILY_QUOTA,
-    runner: Callable[[StateStore, str, int], None] | None = None,
 ) -> SubmittedScan:
     """Submit scan.
 
@@ -80,25 +81,24 @@ def submit_scan(
     ----------
     store : StateStore
     user_id : str
+    runner : Callable[[StateStore, str, int], None]
     daily_quota : int, optional
-    runner : Callable[[StateStore, str, int], None] | None, optional
 
     Returns
     -------
     SubmittedScan
     """
     scoped = store.with_user(user_id)
-    if scoped.has_active_run():
-        raise ScanRejected("concurrency_cap")
-    if scoped.runs_started_today(since_iso=_today_start_iso()) >= daily_quota:
-        raise ScanRejected("daily_quota")
-    run_id = scoped.start_run(dry_run=True, command="scan")
-    scoped.write_audit(action="scan.start", run_id=run_id)
-    if runner is None:
-        runner = synthetic_runner
+    with store.write_transaction():
+        if scoped.has_active_run():
+            raise ScanRejected("concurrency_cap")
+        if scoped.runs_started_today(since_iso=_today_start_iso()) >= daily_quota:
+            raise ScanRejected("daily_quota")
+        run_id = scoped.start_run(dry_run=True, command="scan")
+        scoped.write_audit(action="scan.start", run_id=run_id)
     thread = threading.Thread(
-        target=runner,
-        args=(store, user_id, run_id),
+        target=_run_and_release,
+        args=(runner, store, user_id, run_id),
         name=f"scan-{user_id}-{run_id}",
         daemon=True,
     )
@@ -106,10 +106,22 @@ def submit_scan(
     return SubmittedScan(run_id=run_id)
 
 
+def _run_and_release(
+    runner: Callable[[StateStore, str, int], None],
+    store: StateStore,
+    user_id: str,
+    run_id: int,
+) -> None:
+    try:
+        runner(store, user_id, run_id)
+    finally:
+        store.close_thread_connection()
+
+
 def synthetic_runner(store: StateStore, user_id: str, run_id: int) -> None:
     """Record two dry-run actions and finish the run.
 
-    Used by tests and no-model demo flows to prove the HTTP plumbing.
+    Only for tests and for demo mode without a model; it stores invented assets.
     """
     scoped = store.with_user(user_id)
     try:

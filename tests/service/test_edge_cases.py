@@ -551,14 +551,18 @@ def test_auto_scan_error_and_helper_paths(tmp_path: Path) -> None:
         [],
         None,
     )
-    assert (
-        auto_scan._max_taken_at([{}, {"fileCreatedAt": "2026-01-01T00:00:00Z"}], None)
-        == "2026-01-01T00:00:00Z"
-    )
+    assert auto_scan._newest_upload(
+        [{"id": "a"}, {"id": "b", "createdAt": "2026-01-01T00:00:00.000Z"}], None, ()
+    ) == ("2026-01-01T00:00:00.000Z", {"b"})
 
     store = StateStore(tmp_path / "state.db")
     store.initialize()
     store.upsert_user(user_id="u", email="u@example.invalid")
+    store._conn.execute(
+        "INSERT INTO model_registry(name, version, sha256, active) VALUES (?, ?, ?, 1)",
+        ("model", "v", "a" * 64),
+    )
+    store._conn.commit()
     store.with_user("u").set_auto_scan(enabled=True, interval_minutes=30)
     cipher = AesGcmCipher(b"2" * 32)
 
@@ -568,22 +572,10 @@ def test_auto_scan_error_and_helper_paths(tmp_path: Path) -> None:
         cipher=cipher,
         immich_client=httpx.Client(),
         base_url="http://immich.invalid",
-        last_seen_taken_at=None,
     )
-    assert outcome.error_code == "no_active_session"
+    assert outcome.error_code == "api_key_required"
+    assert store.with_user("u").get_auto_scan()["enabled"] is True
 
-    scoped = store.with_user("u")
-    scoped.create_session(
-        session_id="sess-u",
-        encrypted_immich_token=cipher.encrypt(b"token"),
-        expires_at="2099-01-01T00:00:00Z",
-    )
-
-    store._conn.execute(
-        "INSERT INTO model_registry(name, version, sha256, active) VALUES (?, ?, ?, 1)",
-        ("model", "v", "a" * 64),
-    )
-    store._conn.commit()
     assert auto_scan._dispatch_scan(store=store, user_id="u", runner_factories=None) is None
     store.with_user("u").store_api_key(encrypted_key=cipher.encrypt(b"api-key"), label="key")
 
@@ -597,20 +589,15 @@ def test_auto_scan_error_and_helper_paths(tmp_path: Path) -> None:
         auto_scan._runner.submit_real_scan = original_submit_real  # type: ignore[assignment]
 
     store.upsert_user(user_id="bad-user", email="bad@example.invalid")
-    store.with_user("bad-user").create_session(
-        session_id="bad-session",
-        encrypted_immich_token=b"bad",
-        expires_at="2099-01-01T00:00:00Z",
-    )
+    store.with_user("bad-user").store_api_key(encrypted_key=b"bad", label="bad")
     outcome = auto_scan.run_user_tick(
         store=store,
         user_id="bad-user",
         cipher=cipher,
         immich_client=httpx.Client(),
         base_url="http://immich.invalid",
-        last_seen_taken_at=None,
     )
-    assert outcome.error_code == "session_decrypt_failed"
+    assert outcome.error_code == "api_key_required"
 
     class RaisingClient:
         def post(self, *args: object, **kwargs: object) -> httpx.Response:
@@ -622,7 +609,7 @@ def test_auto_scan_error_and_helper_paths(tmp_path: Path) -> None:
         cipher=cipher,
         immich_client=RaisingClient(),
         base_url="http://immich.invalid",
-        last_seen_taken_at="2026-01-01T00:00:00Z",
+        last_seen_uploaded_at="2026-01-01T00:00:00Z",
     )
     assert outcome.error_code == "upstream_unreachable"
 
@@ -640,7 +627,6 @@ def test_auto_scan_error_and_helper_paths(tmp_path: Path) -> None:
             cipher=cipher,
             immich_client=client,
             base_url="http://immich.invalid",
-            last_seen_taken_at=None,
         )
         assert outcome.error_code == code
 
@@ -810,9 +796,11 @@ def test_router_error_edges(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
         assert client.post(f"{API_PREFIX}/scans", headers=headers).status_code == 503
         app.state.store._conn.execute("UPDATE model_registry SET active = 0")
         app.state.store._conn.commit()
+        app.state.allow_stand_in_scan = True
 
         for reason, status_code in (
             ("concurrency_cap", 409),
+            ("no_active_model", 409),
             ("daily_quota", 429),
             ("bad_request", 400),
         ):
@@ -881,8 +869,9 @@ def test_router_error_edges(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
         assert client.get(f"{API_PREFIX}/me/assets/missing").status_code == 404
         assert client.get(f"{API_PREFIX}/me/assets/missing/preview").status_code == 404
 
-        app.state.store._conn.close()
-        assert client.get(f"{API_PREFIX}/health/ready").json()["status"] == "degraded"
+        app.state.store.close()
+        ready = client.get(f"{API_PREFIX}/health/ready").json()
+        assert (ready["status"], ready["db"]) == ("degraded", "fail")
 
 
 def test_runner_helper_edges(tmp_path: Path) -> None:

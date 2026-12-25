@@ -97,8 +97,8 @@ docker build -t mediarefinery:dev-smoke .
 docker run --rm -d --name mediarefinery-dev-smoke -p 18765:8765 `
   -v mediarefinery_dev_data:/data `
   mediarefinery:dev-smoke
-# After health is up, PATCH system.demo_mode and system.immich_base_url in config.db
-# or use import-yaml — see docs/admin/configuration.md
+# After health is up, set system.demo_mode and system.immich_base_url on the server
+# and restart the container; see docs/admin/configuration.md
 Invoke-WebRequest -UseBasicParsing -Uri http://127.0.0.1:18765/api/health
 Invoke-WebRequest -UseBasicParsing -Uri http://127.0.0.1:18765/api/health/ready
 docker rm -f mediarefinery-dev-smoke

@@ -90,7 +90,9 @@ def app(tmp_path, monkeypatch):
         return original(*args, **kwargs)
 
     monkeypatch.setattr("mediarefinery.service.app.httpx.Client", patched)
-    return create_app(config=cfg)
+    app = create_app(config=cfg)
+    app.state.allow_stand_in_scan = True
+    return app
 
 
 def _login(client: TestClient, email: str, password: str) -> str:
@@ -239,19 +241,12 @@ def test_concurrency_cap_returns_409(app, monkeypatch):
     def slow_runner(store, user_id, run_id):
         started.set()
         proceed.wait(timeout=3.0)
-        from mediarefinery.service.scheduler import synthetic_runner
-
-        synthetic_runner(store, user_id, run_id)
+        stand_in(store, user_id, run_id)
 
     from mediarefinery.service import scheduler as sched
 
-    original_submit = sched.submit_scan
-
-    def submit_with_slow(*args, **kwargs):
-        kwargs.setdefault("runner", slow_runner)
-        return original_submit(*args, **kwargs)
-
-    monkeypatch.setattr(sched, "submit_scan", submit_with_slow)
+    stand_in = sched.synthetic_runner
+    monkeypatch.setattr(sched, "synthetic_runner", slow_runner)
 
     with TestClient(app) as client:
         csrf = _login(client, "alice@x.invalid", ALICE_PW)
@@ -266,6 +261,37 @@ def test_concurrency_cap_returns_409(app, monkeypatch):
         # lifespan closes the SQLite connection. Skipping this triggers
         # a use-after-close access violation on Windows.
         _wait_for_scan(client, r1.json()["run_id"])
+
+
+def test_scan_without_a_model_is_refused_and_stores_nothing(app):
+    """Test a scan needs an active model outside the demo."""
+    app.state.allow_stand_in_scan = False
+    with TestClient(app) as client:
+        csrf = _login(client, "alice@x.invalid", ALICE_PW)
+        r = client.post(f"{API_PREFIX}/scans", headers={"X-CSRF-Token": csrf})
+
+        assert r.status_code == 409
+        assert r.json()["detail"] == "no model installed"
+        assert client.get(f"{API_PREFIX}/scans").json()["scans"] == []
+        stored = client.app.state.store._conn.execute("SELECT COUNT(*) FROM assets")
+        assert stored.fetchone()[0] == 0
+
+
+def test_only_demo_mode_allows_the_stand_in_scan(tmp_path):
+    """Test the stand-in scan is off unless the demo is on."""
+    for demo_mode in (False, True):
+        cfg = ServiceConfig(
+            immich_base_url="http://immich.invalid",
+            base_url="http://localhost:8080",
+            data_dir=tmp_path,
+            trusted_proxies=(),
+            session_ttl_seconds=3600,
+            revalidate_interval_seconds=10_000_000,
+            login_rate_per_min=100,
+            cookie_secure=False,
+            demo_mode=demo_mode,
+        )
+        assert create_app(config=cfg).state.allow_stand_in_scan is demo_mode
 
 
 def test_csrf_required_for_mutations(app):

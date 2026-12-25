@@ -16,7 +16,7 @@ This runbook covers day-to-day operation of the MediaRefinery service. For first
 
 ## System configuration
 
-Deployment knobs (Immich URL, base URL, demo mode, sampling, OCR, rate limits) live in `config.db`. See [configuration.md](configuration.md#system-settings-configdb). Edit via the dashboard admin UI or `PATCH /api/admin/config/{key_path}`.
+Deployment knobs (Immich URL, base URL, demo mode, sampling, OCR, rate limits) live in `config.db`. See [configuration.md](configuration.md#system-settings-configdb). An admin edits them in the dashboard or with `PATCH /api/admin/config/{key_path}`; demo mode and the ffmpeg path can only be changed on the server. Restart the service after a change.
 
 ## Local Service
 
@@ -33,7 +33,7 @@ Demo mode: set `system.demo_mode` true in `config.db` before starting (see [conf
 ```bash
 docker compose -f templates/docker-compose.example.yml up -d --build
 curl --fail http://127.0.0.1:8765/api/health
-# configure system.immich_base_url / system.base_url via dashboard or admin API
+# set system.immich_base_url / system.base_url, then restart; see configuration.md
 ```
 
 Notes:
@@ -66,7 +66,7 @@ If an older service install used `/data/state-v2.db`, rename it to `/data/state.
 
 ## Backup
 
-For a running SQLite database, use SQLite's online backup API rather than copying the file directly:
+The database runs in write-ahead mode: the newest changes can still be in `state.db-wal` next to `state.db`. For a running service, use SQLite's online backup API; a copy of `state.db` alone is not complete:
 
 ```bash
 docker exec mediarefinery sqlite3 /data/state.db \
@@ -89,7 +89,7 @@ Encrypt backups at rest. They contain secrets.
 ## Restore
 
 1. Stop the service.
-2. Restore `state.db` and `master.key` from the same backup snapshot.
+2. Delete `state.db-wal` and `state.db-shm` in the data directory if they exist, then restore `state.db` and `master.key` from the same backup snapshot. If that snapshot holds a `state.db-wal`, restore it too.
 3. Ensure the service user can read/write the data directory and that `master.key` is not world-readable.
 4. Start the service.
 5. Check `/api/health` and then test login with one known account.
@@ -158,11 +158,13 @@ Immich 2.7.5 does not expose outbound webhooks for new assets. MediaRefinery the
 
 - One APScheduler job runs every 60 seconds.
 - Each user's stored settings decide whether that user is due.
-- Polling calls Immich `POST /api/search/metadata` using the user's session bearer.
-- 401 disables that user's auto-scan setting.
-- 5xx and network errors keep the cursor unchanged so the next tick retries.
+- Polling calls Immich `POST /api/search/metadata` with the user's stored API key and asks for assets by upload time (`createdAfter`). A logout does not stop it.
+- A scan starts only when there is an asset that is not analysed yet. It skips assets that already have a result for the same checksum and model. A scan started by hand looks at every asset; use it after changing categories, policies, or the OCR or subtype model.
+- The remembered upload time moves on only when nothing new was found or the scan really started. A refused scan is tried again at the next poll.
+- 401 (API key rejected) disables that user's auto-scan setting.
+- 5xx and network errors keep the remembered upload time unchanged so the next tick retries.
 
-Auto-scan dispatches through the same production runner factories as manual scans. A user must have an active installed model and a stored Immich API key; otherwise the coordinator skips that user and waits for the next due window.
+Auto-scan dispatches through the same production runner factories as manual scans. A user must have an active installed model and a stored Immich API key; otherwise the coordinator skips that user and waits for the next due window (`last_error_code` `no_active_model` or `api_key_required`).
 
 ## Model Slots
 
