@@ -58,6 +58,12 @@ def create_app(
         master_key = load_or_create_master_key(path=config.master_key_path)
         store = StateStore(config.state_db_path)
         store.initialize()
+        interrupted = store.fail_interrupted_runs()
+        if interrupted:
+            logger.warning(
+                "scans interrupted by the last stop were marked as failed",
+                extra={"event": "scan.interrupted", "count": interrupted},
+            )
         cipher = AesGcmCipher(master_key.key)
         signing_key = derive_cookie_signing_key(master_key.key)
         signer = SessionCookieSigner(

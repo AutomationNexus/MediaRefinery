@@ -626,6 +626,26 @@ class StateStore:
         )
         return list(cursor.fetchall())
 
+    @_atomic
+    def fail_interrupted_runs(self) -> int:
+        """Mark runs left as running by an earlier process as failed.
+
+        Only for the start of the service, when no scan can be running yet.
+        Returns the number of runs changed.
+        """
+        rows = self._conn.execute(
+            "SELECT id, user_id FROM runs WHERE status = 'running'"
+        ).fetchall()
+        for row in rows:
+            scoped = self.with_user(row["user_id"])
+            scoped.write_audit(action="scan.failed", run_id=row["id"])
+            scoped.finish_run(
+                row["id"],
+                status="failed",
+                summary_json=_json.dumps({"error_code": "interrupted"}),
+            )
+        return len(rows)
+
     def with_user(self, user_id: str) -> UserScopedState:
         """Return a tenant-scoped accessor.
 
@@ -1808,6 +1828,7 @@ class UserScopedState:
         )
         return int(cursor.fetchone()["c"])
 
+    @_atomic
     def finish_run(self, run_id: int, *, status: str, summary_json: str | None = None) -> None:
         """Finish run.
 
@@ -1827,7 +1848,6 @@ class UserScopedState:
             "WHERE id = ? AND user_id = ?",
             (status, summary_json, run_id, self._user_id),
         )
-        self._conn.commit()
 
     def revert_run_actions(self, run_id: int) -> int:
         """Revert run actions.
