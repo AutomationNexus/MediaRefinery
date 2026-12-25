@@ -8,7 +8,8 @@ Endpoint shapes were recorded against Immich `2.7.5` on 2026-04-30 and smoke-che
 
 - Minimum tested Immich version: `2.7.5`.
 - Maximum tested Immich version: `2.7.5`.
-- Public release requirement: live smoke must pass against the documented Immich target before promoting a new release.
+- Last live test: 2026-05-11. Releases since then were made without a new live test; the release workflow does not run one.
+- Not tested: every other version, also 3.x and 4.x. The service starts with them, but readiness reports `degraded` and `unsupported`. Sign-in, scans, semantic search, and the Locked Folder PIN step may fail.
 
 ## Required Endpoints
 

@@ -22,9 +22,29 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) an
 - Without an active model no scan starts: `POST /api/scans` answers 409 `no model installed`, and auto-scan skips the user with `last_error_code` `no_active_model`. Before, such a scan stored two invented assets and reported success. Demo mode is unchanged.
 - The confidence of a classifier result is always between 0 and 1. Raw model scores were stored as they are, so the review queue for unsure results was wrong. The model catalog has the new field `output_kind`. A single raw score is scaled with the sigmoid function. Older results keep their values until the next scan started by hand.
 - System settings can only be read and changed by an admin, and a change needs the CSRF token. Only known settings with the right type are accepted; other changes answer 422. Demo mode and the ffmpeg path can only be changed on the server. The answer has `restart_required`, and the docs now say that a change needs a restart. Settings that are already stored stay as they are.
-- A new Immich API key replaces the stored one. Older keys of the same user are deleted from the database.
+- A new Immich API key replaces the stored one, and you can enter it in Settings. Older keys of the same user are deleted from the database.
 - The confirm button of the Locked Folder dialog has enough contrast.
 - "Reverse Locked Folder moves" ignores dry runs and lists only runs that really moved an asset. The actions of a run in `GET /api/scans/{run_id}` have the new field `dry_run`.
+- The first sign-in works on a new install.
+- When the session has ended, the dashboard goes back to the sign-in page and says why.
+- Merging, resetting, and removing in the Events tab ask for confirmation first.
+- The dashboard follows the dark mode of the system, and text that was hard to read has enough contrast.
+- The dashboard shows when demo mode is on, when a changed setting needs a restart, and why a scan failed or a setting was refused.
+
+### Documentation
+
+- The docs and the dashboard say that a scan only records actions and changes nothing in Immich. This was already so; earlier texts promised albums, tags, and Locked Folder moves.
+- The API key needs fewer permissions than the docs listed: `asset.read` and `asset.view`, plus `asset.download` for video and GIF sampling.
+- One command sets the Immich address before the first sign-in, for Docker and Compose. Commands that did not exist are corrected.
+- The backup commands work for Compose installs, and a backup includes the system settings. Before, the Compose example could pack an empty volume. Check your existing backups.
+- The docs name the only tested Immich version, `2.7.5`.
+
+## [0.0.1] to [0.0.13] - 2026-06-19 to 2026-12-21
+
+The numbering started again at `0.0.1`. The versions 2.1.0 and 2.0.0 below are older, although their numbers are higher. The [releases page](https://github.com/automationnexus/MediaRefinery/releases) lists each release.
+
+### Fixed
+
 - Replaced the hardcoded `2.1.0` version strings in `__init__.py` and the FastAPI app factory with a dynamic lookup against installed package metadata, so the app's reported version always matches `pyproject.toml`/the actual release instead of drifting.
 - Corrected matching stale `2.1.0` references across docs (README, installation, operations, Immich compatibility, local development, maintainers guide) to stop asserting a specific unpublished version, and synced `frontend/package.json`/`package-lock.json`'s version field to the real current version. Note: the frontend version field is a manual, point-in-time sync — it isn't wired into the `bump-type` auto-versioning, which only updates `pyproject.toml`.
 

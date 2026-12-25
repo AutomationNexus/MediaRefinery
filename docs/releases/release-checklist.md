@@ -5,13 +5,12 @@
 > AutomationNexus org's tag-driven `bump-type` auto-versioning
 > (`promote-dev-to-main.yml`). That release was never captured as a `v2.x`
 > git tag, so it isn't the current shipped version — the dated results
-> below are left unchanged as a historical record. The **Versioning** line
-> right below is also stale: version bumping is no longer manual. See
-> `../../CLAUDE.md` for the current `bump-type` workflow.
+> below are left unchanged as a historical record. Published releases are
+> numbered `0.0.x`.
 
-Status: final release checklist. Do not promote a release until every command below passes or a residual risk is explicitly accepted in release notes.
+Status: manual checklist. The workflows do not run it: CI covers the backend, frontend, browser, and audit commands, but no workflow tests against a live Immich. The last live Immich test was on 2026-05-11.
 
-**Versioning (historical, pre-automation):** previously, a release owner bumped `project.version` in `pyproject.toml` before merging `dev` → `main`, and `release.yml` tagged **`v{project.version}`** on merge. This is now automated: `promote-dev-to-main.yml`'s `bump-type` input computes the next version from the latest `vX.Y.Z` tag on `main` and writes it to `pyproject.toml` on the promote branch — never hand-edit the version.
+**Versioning:** `promote-dev-to-main.yml`'s `bump-type` input computes the next version from the latest `vX.Y.Z` tag on `main` and writes it to `pyproject.toml` on the promote branch — never hand-edit the version.
 
 **Dependabot:** monthly grouped minor/patch PRs to `dev` (max 3 per ecosystem). Major bumps are reviewed individually. Use manual `chore/deps-batch` PRs before a release if needed.
 
@@ -110,14 +109,14 @@ Manual dashboard/API checks for the same live environment:
 - verify OCR only when the OCR bundle is configured;
 - try semantic search when Immich Smart Search is enabled, accepting explicit metadata fallback otherwise;
 - include one image plus, when the smoke account has suitable disposable assets, one video and one GIF with sampling enabled;
-- exercise one safe live action such as a review-album or tag action against the disposable smoke target.
+- check that the scan recorded the actions of your policies and changed nothing in Immich.
 
 ## Release Artifact Names
 
-- Git tag: `2.1.0`.
-- Python wheel: `mediarefinery-2.1.0-py3-none-any.whl`.
-- Docker local smoke image: `mediarefinery:2.1.0-smoke`.
-- GHCR release tags from `.github/workflows/release.yml`: `2.1.0`, `2.1`, `2`, and `latest`.
+- Git tag: `vX.Y.Z`.
+- Python wheel, built by hand only: `mediarefinery-X.Y.Z-py3-none-any.whl`.
+- Docker local smoke image: any local tag, `mediarefinery:2.1.0-smoke` in the commands above.
+- GHCR release tags from `.github/workflows/release.yml`: `vX.Y.Z`, `X`, and `latest`.
 
 ## 2.1.0 Local Results
 

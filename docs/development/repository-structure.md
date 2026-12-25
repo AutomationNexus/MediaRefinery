@@ -44,9 +44,8 @@ MediaRefinery keeps the root focused on project entry points and community files
 
 | Path | Purpose |
 |------|---------|
-| `.github/workflows/ci.yml` | Backend tests, linting, type checks, package smoke, and Docker smoke. |
-| `.github/workflows/frontend.yml` | Frontend type checks, tests, and build. |
-| `.github/workflows/release.yml` | Multi-arch GHCR image publish and GitHub Release creation on tags. |
+| `.github/workflows/ci.yml` | Backend tests, linting, browser tests, security checks, and frontend type checks, tests, and build. |
+| `.github/workflows/release.yml` | Publishes the image for `linux/amd64` to GHCR and creates the GitHub Release. |
 | `.github/ISSUE_TEMPLATE/` | Public issue templates. |
 | `.github/PULL_REQUEST_TEMPLATE.md` | Pull request checklist. |
 | `.github/CODEOWNERS` | Optional review routing. |

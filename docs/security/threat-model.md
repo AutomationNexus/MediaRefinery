@@ -1,6 +1,6 @@
 # Threat Model
 
-Status: current for the `2.1.x` release line.
+Status: current for the `0.0.x` releases.
 
 This is not a formal security audit. It records the boundaries, controls, tests, and known gaps that matter before operating or changing MediaRefinery.
 
@@ -58,7 +58,7 @@ Out of scope:
 
 | Gap | Risk |
 |-----|------|
-| Immich version compatibility is checked in readiness, not as a hard startup gate. | Unsupported Immich versions or endpoint-shape drift report `degraded`; operators must block release promotion until smoke passes. `server/about` may be auth-required, so `server/version` is the load-bearing unauthenticated version probe. |
+| Immich version compatibility is checked in readiness, not as a hard startup gate. | Unsupported Immich versions or endpoint-shape drift report `degraded`; newer versions are untested until a live smoke passes. `server/about` may be auth-required, so `server/version` is the load-bearing unauthenticated version probe. |
 | OCR text and people names increase SQLite sensitivity. | Operators must protect `/data/state.db`; account purge removes user-scoped analysis rows. |
 
 ## Verification Matrix
@@ -85,5 +85,5 @@ Out of scope:
 No release should be promoted until:
 
 1. The known gaps above are closed or explicitly accepted in release notes.
-2. Python tests, frontend tests, Ruff, frontend build, package wheel inspection, Docker build, live Immich smoke, and vulnerability audits all pass.
+2. Python tests, frontend tests, Ruff, frontend build, package wheel inspection, Docker build, and vulnerability audits all pass. No workflow runs a live Immich smoke; say in the release notes which Immich version was tested.
 3. The README and user/operator docs describe current behavior and limitations without stale setup or safety guidance.

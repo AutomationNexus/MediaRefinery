@@ -32,6 +32,8 @@ This version only records what it would do. It adds no asset to an album, sets n
 
 Current release: see the [GitHub Releases page](https://github.com/automationnexus/MediaRefinery/releases) for the latest tagged version.
 
+Tested with Immich `2.7.5` only, last on 2026-05-11. Newer versions, such as 3.x and 4.x, are not tested: the readiness check then reports `degraded`, and nobody has checked whether sign-in and scans work. See [Immich compatibility](docs/reference/immich-api-compat.md).
+
 MediaRefinery is ready for self-hosted review workflows, but classification, OCR, subtype labels, and semantic search are probabilistic signals. Treat results as queues for human review, not as final truth.
 
 ## Quick Start With Docker

@@ -72,7 +72,7 @@ flowchart TB
 - Manual scans and auto-scan share the same production runner factories.
 - The first-run dashboard installs a model, validates a user API key, stores it encrypted, and then starts the first scan.
 - Docker builds must include the frontend bundle and ONNX dependencies.
-- The release workflow must publish only after Python, frontend, Docker, live Immich smoke, and vulnerability-audit gates pass.
+- CI runs the Python, frontend, browser, and vulnerability checks. No workflow tests against a live Immich; that smoke is a manual step in `docs/releases/release-checklist.md`.
 
 ## Public Surface Rule
 

@@ -1,6 +1,6 @@
 # MediaRefinery Documentation
 
-Current release: **v1.0.0** — [GitHub Releases](https://github.com/automationnexus/MediaRefinery/releases)
+Current release: see [GitHub Releases](https://github.com/automationnexus/MediaRefinery/releases).
 
 The docs are organized like a typical service project:
 

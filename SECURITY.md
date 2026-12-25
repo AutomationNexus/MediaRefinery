@@ -2,7 +2,7 @@
 
 ## Supported Versions
 
-Security fixes currently target the default branch and the `2.1.x` release line.
+Releases are numbered `0.0.x`. Security fixes go to the default branch and come out with the next release; older releases get none. Use the newest version from the [releases page](https://github.com/automationnexus/MediaRefinery/releases).
 
 Review [docs/getting-started/installation.md](docs/getting-started/installation.md), [docs/admin/operations.md](docs/admin/operations.md), and [docs/security/threat-model.md](docs/security/threat-model.md) before deploying MediaRefinery for real users.
 
