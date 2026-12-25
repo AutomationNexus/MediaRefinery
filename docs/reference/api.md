@@ -55,7 +55,7 @@ All authenticated requests use browser cookies. The API does not expose bearer t
 
 | Method | Path | Description |
 |--------|------|-------------|
-| `POST` | `/api/scans` | Starts a scan. Answers 409 while a scan of the user runs and 429 after 24 scans in one UTC day, automatic and failed scans included. Requires CSRF. |
+| `POST` | `/api/scans` | Starts a scan. Answers 409 while a scan of the user runs, without a stored API key (`api_key_required`) and without an active model (`no model installed`), and 429 after 24 scans in one UTC day, automatic and failed scans included. Requires CSRF. |
 | `GET` | `/api/scans` | Lists scan runs. |
 | `GET` | `/api/scans/{run_id}` | Gets one run and its recorded actions. `summary_json` holds the counts; for a failed run it also holds `error_code`: `interrupted`, `immich_auth_failed`, `immich_missing_api_key`, `immich_missing_base_url`, `immich_unavailable` or `internal_error`. |
 | `POST` | `/api/scans/{run_id}/undo` | Marks actions as reverted and reverts eligible Locked Folder moves. Requires CSRF. |

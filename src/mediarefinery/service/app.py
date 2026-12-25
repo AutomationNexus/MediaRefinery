@@ -161,6 +161,7 @@ def create_app(
         openapi_url=f"{API_PREFIX}/openapi.json",
         lifespan=lifespan,
     )
+    app.state.allow_stand_in_scan = config.demo_mode
 
     from .routers import (
         build_admin_config_router,

@@ -91,6 +91,11 @@ def context(tmp_path, monkeypatch):
     monkeypatch.setattr("mediarefinery.service.app.httpx.Client", patched)
     app = create_app(config=cfg)
     with TestClient(app) as client:
+        app.state.store._conn.execute(
+            "INSERT INTO model_registry(name, version, sha256, active) VALUES ('m','1',?,1)",
+            ("a" * 64,),
+        )
+        app.state.store._conn.commit()
         yield app, cfg, client
 
 
@@ -556,18 +561,37 @@ def test_a_refused_scan_is_tried_again(ticker):
 
 
 def test_assets_analysed_by_a_manual_scan_start_no_scan(ticker):
-    store = ticker.store
-    store._conn.execute(
-        "INSERT INTO model_registry(name, version, sha256, active) VALUES ('m','1',?,1)",
-        ("a" * 64,),
-    )
-    store._conn.commit()
-    scoped = store.with_user("user-alice")
+    scoped = ticker.store.with_user("user-alice")
     scoped.upsert_asset(asset_id="a", media_type="image", checksum="sum-a")
     scoped.record_asset_analysis(asset_id="a", analysis={"model_sha256": "a" * 64})
 
     assert ticker(_Library(_photo("a", "2026-05-01T10:00:00.000Z"))).new_assets == 0
     assert ticker.started == []
+
+
+def test_without_a_model_auto_scan_skips(context):
+    app, cfg, client = context
+    _login(client, "alice@x.invalid", ALICE_PW)
+    store: StateStore = app.state.store
+    _enable(store, app.state.cipher, "user-alice")
+    store._conn.execute("UPDATE model_registry SET active = 0")
+    store._conn.commit()
+    fake = _FakeImmich([])
+
+    [outcome] = _auto_scan.coordinator_tick(
+        store=store,
+        cipher=app.state.cipher,
+        immich_client=fake,  # type: ignore[arg-type]
+        base_url=cfg.immich_base_url,
+    )
+
+    assert (outcome.status, outcome.error_code) == ("error", "no_active_model")
+    assert outcome.submitted_run_id is None
+    assert fake.calls == []
+    assert store.with_user("user-alice").list_runs() == []
+    settings = store.with_user("user-alice").get_auto_scan()
+    assert settings["enabled"] is True
+    assert settings["last_seen_uploaded_at"] is None
 
 
 def test_auto_scan_goes_on_after_logout(context):

@@ -151,7 +151,7 @@ Fix:
 3. Re-enable auto-scan.
 4. Confirm the interval.
 
-The user still needs an active model.
+The user still needs an active model. Without one, auto-scan stays on, starts no scan and shows `no_active_model`.
 
 ## Lost Master Key
 

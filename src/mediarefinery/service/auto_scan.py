@@ -113,31 +113,24 @@ def _dispatch_scan(
     user_id: str,
     runner_factories: RunnerFactories | None,
 ) -> int | None:
-    """Mirror ``routers.create_scan`` auto-flip behavior.
+    """Start a real scan of the assets that are not analysed yet.
 
-    Uses the real runner when a model is active, synthetic otherwise.
-    Returns ``run_id`` or ``None`` if dispatch was rejected (concurrency cap,
-    quota).
+    Returns ``run_id`` or ``None`` if the scan was refused (no model, no API
+    key, a running scan, daily limit).
     """
+    if not store.with_user(user_id).list_api_keys():
+        log.info(
+            "auto-scan dispatch skipped",
+            extra={"event": "auto_scan.api_key_required", "user_id": user_id},
+        )
+        return None
     try:
-        if store.active_model_sha256() is not None:
-            if not store.with_user(user_id).list_api_keys():
-                log.info(
-                    "auto-scan dispatch skipped",
-                    extra={
-                        "event": "auto_scan.api_key_required",
-                        "user_id": user_id,
-                    },
-                )
-                return None
-            submitted = _runner.submit_real_scan(
-                store=store,
-                user_id=user_id,
-                factories=runner_factories,
-                skip_analysed=True,
-            )
-        else:
-            submitted = _scheduler.submit_scan(store=store, user_id=user_id)
+        submitted = _runner.submit_real_scan(
+            store=store,
+            user_id=user_id,
+            factories=runner_factories,
+            skip_analysed=True,
+        )
     except _scheduler.ScanRejected as exc:
         log.info(
             "auto-scan dispatch rejected",
@@ -258,6 +251,11 @@ def run_user_tick(
         api_key = latest_user_api_key(store=store, cipher=cipher, user_id=user_id)
         model_sha256 = store.active_model_sha256()
         page: int | None = 1
+        if model_sha256 is None:
+            # Nothing can be scanned; the next tick looks again.
+            status = "error"
+            error_code = "no_active_model"
+            page = None
         while page is not None and pages_walked < max_pages:
             try:
                 response = _search_metadata_page(

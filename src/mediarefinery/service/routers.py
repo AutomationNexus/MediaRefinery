@@ -791,10 +791,8 @@ def build_scans_router() -> APIRouter:
         user_id: Annotated[str, Depends(get_current_user)],
         state: Annotated[StateStore, Depends(get_state)],
     ) -> ScanResponse:
-        # When an active model is registered we run the real pipeline;
-        # with no model installed we keep the synthetic runner so
-        # contributors and CI can drive the multi-tenant invariants
-        # without a model on disk.
+        # A scan needs an active model. The stand-in scan stores invented
+        # assets, so only demo mode and tests allow it.
         """Create scan.
 
         Parameters
@@ -828,11 +826,19 @@ def build_scans_router() -> APIRouter:
                     user_id=user_id,
                     factories=runner_factories,
                 )
-            else:
+            elif getattr(request.app.state, "allow_stand_in_scan", False):
                 submitted = _scheduler.submit_scan(
-                    store=state, user_id=user_id
+                    store=state,
+                    user_id=user_id,
+                    runner=_scheduler.synthetic_runner,
                 )
+            else:
+                raise _scheduler.ScanRejected("no_active_model")
         except _scheduler.ScanRejected as exc:
+            if exc.reason == "no_active_model":
+                raise HTTPException(
+                    status.HTTP_409_CONFLICT, detail="no model installed"
+                ) from exc
             if exc.reason == "concurrency_cap":
                 raise HTTPException(
                     status.HTTP_409_CONFLICT, detail="scan already running"

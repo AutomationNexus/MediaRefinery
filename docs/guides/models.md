@@ -6,7 +6,7 @@ MediaRefinery does not ship model weights. Models are installed on demand by an 
 
 | Slot | Purpose |
 |------|---------|
-| `primary_safety` | Main classifier used during scans. A primary classifier is required for real scans. |
+| `primary_safety` | Main classifier used during scans. Without an active primary classifier no scan starts. |
 | `ocr` | Optional local OCR bundle. Extracted text is stored as derived metadata. |
 | `adult_subtype` | Optional admin-supplied ONNX profile for review-only subtype queues. |
 | `semantic_embedding` | Reserved for future local embedding models. |

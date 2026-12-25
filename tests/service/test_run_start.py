@@ -32,7 +32,7 @@ def make_app(tmp_path):
     """Build the app again on the same data directory, like a restart."""
 
     def build():
-        return create_app(
+        app = create_app(
             config=ServiceConfig(
                 immich_base_url="http://immich.invalid",
                 base_url="http://localhost:8080",
@@ -44,6 +44,8 @@ def make_app(tmp_path):
                 cookie_secure=False,
             )
         )
+        app.state.allow_stand_in_scan = True
+        return app
 
     return build
 

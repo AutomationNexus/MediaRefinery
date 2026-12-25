@@ -164,7 +164,7 @@ Immich 2.7.5 does not expose outbound webhooks for new assets. MediaRefinery the
 - 401 (API key rejected) disables that user's auto-scan setting.
 - 5xx and network errors keep the remembered upload time unchanged so the next tick retries.
 
-Auto-scan dispatches through the same production runner factories as manual scans. A user must have an active installed model and a stored Immich API key; otherwise the coordinator skips that user and waits for the next due window.
+Auto-scan dispatches through the same production runner factories as manual scans. A user must have an active installed model and a stored Immich API key; otherwise the coordinator skips that user and waits for the next due window (`last_error_code` `no_active_model` or `api_key_required`).
 
 ## Model Slots
 

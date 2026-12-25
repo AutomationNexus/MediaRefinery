@@ -9,7 +9,7 @@ auto-scan polling:
   with reason ``daily_quota``)
 - a synthetic scan body that records 2 dry-run actions and a summary,
   proving the HTTP plumbing and isolation invariants without touching
-  Immich.
+  Immich. Only tests and demo mode use it.
 
 APScheduler is brought in as a dep but the synthetic scanner runs
 inline on a daemon thread; the APScheduler import is deferred so the
@@ -72,8 +72,8 @@ def submit_scan(
     *,
     store: StateStore,
     user_id: str,
+    runner: Callable[[StateStore, str, int], None],
     daily_quota: int = DEFAULT_DAILY_QUOTA,
-    runner: Callable[[StateStore, str, int], None] | None = None,
 ) -> SubmittedScan:
     """Submit scan.
 
@@ -81,8 +81,8 @@ def submit_scan(
     ----------
     store : StateStore
     user_id : str
+    runner : Callable[[StateStore, str, int], None]
     daily_quota : int, optional
-    runner : Callable[[StateStore, str, int], None] | None, optional
 
     Returns
     -------
@@ -96,8 +96,6 @@ def submit_scan(
             raise ScanRejected("daily_quota")
         run_id = scoped.start_run(dry_run=True, command="scan")
         scoped.write_audit(action="scan.start", run_id=run_id)
-    if runner is None:
-        runner = synthetic_runner
     thread = threading.Thread(
         target=_run_and_release,
         args=(runner, store, user_id, run_id),
@@ -123,7 +121,7 @@ def _run_and_release(
 def synthetic_runner(store: StateStore, user_id: str, run_id: int) -> None:
     """Record two dry-run actions and finish the run.
 
-    Used by tests and no-model demo flows to prove the HTTP plumbing.
+    Only for tests and for demo mode without a model; it stores invented assets.
     """
     scoped = store.with_user(user_id)
     try:
