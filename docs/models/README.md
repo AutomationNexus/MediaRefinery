@@ -14,7 +14,7 @@ Each catalog entry describes:
 - `sha256`: expected model hash;
 - `size_bytes`: expected download size;
 - `license` and `license_url`;
-- `output_kind`: `logits` when the model gives raw scores, which the service scales with softmax to values that add up to 1, or `probabilities` (the default) when the model already gives values between 0 and 1;
+- `output_kind`: `logits` when the model gives raw scores, which the service scales with softmax to values that add up to 1 (a single output with the sigmoid function), or `probabilities` (the default) when the model already gives values between 0 and 1;
 - `license_text_path`: bundled license text when available;
 - `presets`: suggested use labels for the dashboard.
 

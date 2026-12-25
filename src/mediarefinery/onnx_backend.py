@@ -248,9 +248,10 @@ def _score_rows(
 def _probabilities(scores: dict[str, float], *, output_kind: str) -> dict[str, float]:
     """Return the scores as values between 0 and 1.
 
-    Raw scores (``logits``) are scaled with softmax. Probabilities stay as they
-    are. A row that is declared as probabilities but holds values outside 0 to 1
-    is raw as well, for example from a registered model without the field.
+    Raw scores (``logits``) are scaled with softmax, a single one with the
+    sigmoid function. Probabilities stay as they are. A row that is declared as
+    probabilities but holds values outside 0 to 1 is raw as well, for example
+    from a registered model without the field.
     """
     values = list(scores.values())
     if not all(math.isfinite(value) for value in values):
@@ -262,6 +263,11 @@ def _probabilities(scores: dict[str, float], *, output_kind: str) -> dict[str, f
     if output_kind != OUTPUT_KIND_LOGITS and in_range:
         return {label: min(1.0, max(0.0, value)) for label, value in scores.items()}
     highest = max(values)
+    if len(values) == 1:
+        # Softmax over one value is always 1. Two branches, so exp never overflows.
+        small = math.exp(-abs(highest))
+        score = (1.0 if highest >= 0 else small) / (1.0 + small)
+        return dict.fromkeys(scores, score)
     weights = [math.exp(value - highest) for value in values]
     total = math.fsum(weights)
     return {

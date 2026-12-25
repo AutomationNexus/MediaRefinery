@@ -44,7 +44,7 @@ The primary classifier is used for image previews and, when enabled, sampled vid
 
 The curated AdamCodd NSFW entries are binary SFW/NSFW models. They do not provide detailed adult subtype labels. Do not infer detailed labels from a binary model.
 
-The confidence of a result is always between 0 and 1. Models that give raw scores are marked in the catalog, and their scores are scaled so that they add up to 1. Results stored by an older release keep their old values until you start a scan by hand; an auto-scan skips assets that did not change.
+The confidence of a result is always between 0 and 1. Models that give raw scores are marked in the catalog, and their scores are scaled so that they add up to 1. A model with a single raw score gets a value of its own between 0 and 1. Results stored by an older release keep their old values until you start a scan by hand; an auto-scan skips assets that did not change.
 
 ## OCR
 
