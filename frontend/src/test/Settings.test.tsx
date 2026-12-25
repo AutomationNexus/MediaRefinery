@@ -20,6 +20,7 @@ interface ActionRow {
   run_id: number;
   action_name: string;
   asset_id: string;
+  dry_run?: boolean;
   success: boolean | null;
   error_code: string | null;
 }
@@ -55,6 +56,7 @@ function setupFetchMock(overrides: Partial<MockState> = {}) {
         run_id: 1,
         action_name: "move_to_locked_folder",
         asset_id: "asset-locked-1",
+        dry_run: false,
         success: true,
         error_code: null,
       },
@@ -161,6 +163,30 @@ describe("Settings — UnlockPanel", () => {
     expect(
       await screen.findByText(/No completed runs include Locked Folder moves/),
     ).toBeInTheDocument();
+  });
+
+  it.each([
+    ["a dry run", { dry_run: true, success: true }],
+    ["a failed move", { dry_run: false, success: false }],
+    ["a move without a result", { dry_run: false, success: null }],
+  ])("does not list a run with only %s", async (_name, outcome) => {
+    setupFetchMock({
+      actions: [
+        {
+          run_id: 1,
+          action_name: "move_to_locked_folder",
+          asset_id: "asset-1",
+          error_code: null,
+          ...outcome,
+        },
+      ],
+    });
+    render(<DashboardPage me={ME} onLoggedOut={() => undefined} />);
+    await openSettings();
+    expect(
+      await screen.findByText(/No completed runs include Locked Folder moves/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Run #1")).not.toBeInTheDocument();
   });
 
   it("lists a run with move_to_locked_folder and opens the PIN dialog", async () => {

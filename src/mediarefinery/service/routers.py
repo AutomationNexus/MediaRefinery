@@ -718,6 +718,7 @@ def build_me_config_router() -> APIRouter:
             if int(row["run_id"]) == body.run_id
             and row["action_name"] == "move_to_locked_folder"
             and row["success"] == 1
+            and not row["dry_run"]
         ]
         if not locked_asset_ids:
             raise HTTPException(
@@ -898,6 +899,7 @@ def build_scans_router() -> APIRouter:
             {
                 "action_name": action["action_name"],
                 "asset_id": action["asset_id"],
+                "dry_run": bool(action["dry_run"]),
                 "success": None if action["success"] is None else bool(action["success"]),
                 "error_code": action["error_code"],
             }

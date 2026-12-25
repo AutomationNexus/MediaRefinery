@@ -49,7 +49,7 @@ All authenticated requests use browser cookies. The API does not expose bearer t
 | `GET` | `/api/me/api-key` | Lists stored API key summaries. |
 | `GET` | `/api/me/auto-scan` | Gets auto-scan settings. |
 | `PUT` | `/api/me/auto-scan` | Saves auto-scan settings. Requires CSRF. |
-| `POST` | `/api/me/locked-folder/unlock` | Reverts Locked Folder moves for a run using a one-time PIN. Requires CSRF. |
+| `POST` | `/api/me/locked-folder/unlock` | Reverts Locked Folder moves for a run using a one-time PIN. Answers 400 for a run that moved nothing, such as a dry run. Requires CSRF. |
 
 ### Scans
 
