@@ -189,7 +189,7 @@ Auto-scan is scheduled polling because Immich does not provide outbound webhooks
 - an active classifier model;
 - `system.auto_scan_enabled` true in `config.db`.
 
-Auto-scan goes on after a logout. If Immich rejects the user's API key (401), MediaRefinery pauses that user's auto-scan setting.
+Auto-scan goes on after a logout. If Immich rejects the user's API key (401) in two polls in a row, MediaRefinery pauses that user's auto-scan setting.
 
 ### Account Deletion
 

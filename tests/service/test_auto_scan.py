@@ -5,8 +5,8 @@ Covers:
 - Per-user cursor advancement (max-of-page logic).
 - Pagination cap: more than ``MAX_PAGES_PER_TICK`` pages → walk
   exactly the cap and resume on the next tick.
-- 401 handling: enabled flips to FALSE, error_code set, cursor not
-  advanced.
+- 401 handling: two in a row flip enabled to FALSE, error_code set,
+  cursor not advanced.
 - 5xx handling: enabled stays TRUE, cursor not advanced.
 - Multi-tenant isolation: two users with distinct cursors; one
   user's failure does not affect the other's cursor.
@@ -308,14 +308,17 @@ def test_401_disables_user_and_preserves_cursor(context):
         last_seen_uploaded_at="2026-04-30T00:00:00Z",
     )
 
-    fake = _FakeImmich([httpx.Response(401)])
-    _auto_scan.coordinator_tick(
-        store=store,
-        cipher=cipher,
-        immich_client=fake,  # type: ignore[arg-type]
-        base_url=cfg.immich_base_url,
-        dispatch=_noop_dispatch,
-    )
+    fake = _FakeImmich([httpx.Response(401), httpx.Response(401)])
+    for day in (2, 3):
+        assert store.with_user("user-alice").get_auto_scan()["enabled"] is True
+        _auto_scan.coordinator_tick(
+            store=store,
+            cipher=cipher,
+            immich_client=fake,  # type: ignore[arg-type]
+            base_url=cfg.immich_base_url,
+            dispatch=_noop_dispatch,
+            now=datetime(2026, 5, day, tzinfo=UTC),
+        )
 
     state_now = store.with_user("user-alice").get_auto_scan()
     assert state_now["enabled"] is False
@@ -399,7 +402,7 @@ def test_multi_tenant_isolation(context):
     assert alice_state["last_status"] == "ok"
     assert alice_state["last_seen_uploaded_at"] == "2026-05-01T10:00:00Z"
     # Bob's 401 must not affect Alice's row.
-    assert bob_state["enabled"] is False
+    assert bob_state["last_status"] == "error"
     assert bob_state["last_error_code"] == "api_key_rejected"
 
 

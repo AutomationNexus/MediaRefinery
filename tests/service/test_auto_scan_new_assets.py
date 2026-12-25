@@ -6,6 +6,7 @@ Covers:
   date starts one; a refused scan is tried again at the next tick.
 - Polling uses the stored API key and goes on after a logout.
 - Without an active model the user is skipped.
+- Only two refusals of the API key in a row switch auto-scan off.
 """
 
 from __future__ import annotations
@@ -132,6 +133,55 @@ def test_assets_analysed_by_a_manual_scan_start_no_scan(ticker):
 
     assert ticker(_Library(_photo("a", "2026-05-01T10:00:00.000Z"))).new_assets == 0
     assert ticker.started == []
+
+
+class _Answers:
+    """Immich search that answers with the given status codes."""
+
+    def __init__(self, *codes: int) -> None:
+        self.codes = list(codes)
+
+    def post(self, path: str, json: dict, headers: dict) -> httpx.Response:
+        code = self.codes.pop(0)
+        return _resp([], None) if code == 200 else httpx.Response(code)
+
+
+@pytest.mark.parametrize(
+    ("codes", "enabled"),
+    [((401,), True), ((401, 200, 401), True), ((401, 401), False)],
+)
+def test_two_refusals_in_a_row_switch_auto_scan_off(ticker, codes, enabled):
+    answers = _Answers(*codes)
+    for _ in codes:
+        assert ticker(answers).status in {"ok", "error"}
+
+    settings = ticker.store.with_user("user-alice").get_auto_scan()
+    assert settings["enabled"] is enabled
+    assert settings["last_error_code"] == "api_key_rejected"
+
+
+def test_switching_on_again_starts_the_count_again(ticker):
+    scoped = ticker.store.with_user("user-alice")
+    answers = _Answers(401, 401, 401)
+    ticker(answers)
+    ticker(answers)
+    assert scoped.get_auto_scan()["enabled"] is False
+
+    scoped.set_auto_scan(enabled=True, interval_minutes=30)
+    assert scoped.get_auto_scan()["last_error_code"] is None
+    ticker(answers)
+
+    assert scoped.get_auto_scan()["enabled"] is True
+
+
+def test_saving_the_interval_keeps_the_count(ticker):
+    scoped = ticker.store.with_user("user-alice")
+    answers = _Answers(401, 401)
+    ticker(answers)
+    scoped.set_auto_scan(enabled=True, interval_minutes=60)
+    ticker(answers)
+
+    assert scoped.get_auto_scan()["enabled"] is False
 
 
 def test_without_a_model_auto_scan_skips(context):

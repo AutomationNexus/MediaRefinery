@@ -2367,7 +2367,7 @@ class UserScopedState:
         }
 
     def set_auto_scan(self, *, enabled: bool, interval_minutes: int) -> None:
-        """Set auto scan.
+        """Set auto scan. Switching it on clears the result of the last poll.
 
         Parameters
         ----------
@@ -2385,6 +2385,10 @@ class UserScopedState:
             ON CONFLICT(user_id) DO UPDATE SET
                 enabled = excluded.enabled,
                 interval_minutes = excluded.interval_minutes,
+                last_status = CASE WHEN excluded.enabled > enabled
+                    THEN NULL ELSE last_status END,
+                last_error_code = CASE WHEN excluded.enabled > enabled
+                    THEN NULL ELSE last_error_code END,
                 updated_at = CURRENT_TIMESTAMP
             """,
             (self._user_id, int(enabled), int(interval_minutes)),

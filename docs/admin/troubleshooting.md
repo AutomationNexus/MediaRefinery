@@ -142,7 +142,7 @@ The PIN is not stored. You must enter it for each revert request.
 
 ## Auto-Scan Stops
 
-Auto-scan pauses for a user when Immich rejects the stored API key.
+Auto-scan pauses for a user when Immich rejects the stored API key in two polls in a row.
 
 Fix:
 

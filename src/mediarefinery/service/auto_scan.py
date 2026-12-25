@@ -27,8 +27,9 @@ Privacy / security invariants (threat-model T13, T15):
   event produced per tick is ``auto_scan.tick`` with counts only
   (no per-asset detail). The dispatched scan run records per-asset
   decisions through the existing scanner / runner pipeline.
-- 401 from Immich (API key rejected) flips ``enabled=FALSE`` for the
-  user and stops the per-user retry loop until they switch it on again.
+- 401 from Immich (API key rejected) in two polls in a row flips
+  ``enabled=FALSE`` for the user and stops the per-user retry loop until
+  they switch it on again.
 - 5xx / network errors leave the stored moment and ``enabled``
   untouched so the next tick retries from there.
 """
@@ -305,7 +306,8 @@ def run_user_tick(
             if response.status_code == 401:
                 status = "error"
                 error_code = "api_key_rejected"
-                disable = True
+                # Immich may refuse a good key once, for example while it starts.
+                disable = scoped.get_auto_scan()["last_error_code"] == error_code
                 break
             if response.status_code >= 500:
                 status = "error"
