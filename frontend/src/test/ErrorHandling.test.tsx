@@ -1,0 +1,231 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import App from "../App";
+import { onSessionExpired, unlockLockedFolder } from "../api/client";
+
+type Answer = { status: number; body?: unknown };
+
+// A signed-in admin with everything set up. A test overrides single routes,
+// keyed by "METHOD path".
+const BASE: Record<string, Answer> = {
+  "GET /api/setup/bootstrap": {
+    status: 200,
+    body: { terms_accepted: true, users_exist: true, admin_present: true, ready: true },
+  },
+  "GET /api/me": {
+    status: 200,
+    body: { user_id: "u1", email: "alice@x.invalid", name: "Alice", is_admin: true },
+  },
+  "GET /api/models": {
+    status: 200,
+    body: {
+      installed: [
+        {
+          id: 1,
+          name: "Demo Model",
+          version: "1",
+          sha256: "a".repeat(64),
+          license: "MIT",
+          active: true,
+          present_on_disk: true,
+        },
+      ],
+    },
+  },
+  "GET /api/models/catalog": {
+    status: 200,
+    body: {
+      models: [
+        {
+          id: "other",
+          name: "Other Model",
+          kind: "image",
+          status: "supported",
+          license: "MIT",
+          license_url: null,
+          size_bytes: 1,
+          sha256: "b".repeat(64),
+          presets: [],
+          installed: false,
+          installable: true,
+        },
+      ],
+    },
+  },
+  "GET /api/me/api-key": {
+    status: 200,
+    body: { api_keys: [{ id: 1, label: "primary", created_at: "now" }], required_for_scans: true },
+  },
+  "GET /api/me/categories": {
+    status: 200,
+    body: {
+      categories: {},
+      active_model_sha256: "a",
+      last_seen_model_sha256: "a",
+      needs_reclassify: false,
+    },
+  },
+  "GET /api/scans": {
+    status: 200,
+    body: { scans: [{ run_id: 7, status: "completed", started_at: null, ended_at: null }] },
+  },
+  "GET /api/audit": { status: 200, body: { entries: [] } },
+};
+
+function mockServer(overrides: Record<string, Answer> = {}) {
+  const routes = { ...BASE, ...overrides };
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+      const key = `${(init?.method ?? "GET").toUpperCase()} ${String(url)}`;
+      const answer = routes[key] ?? { status: 404 };
+      return new Response(JSON.stringify(answer.body ?? {}), {
+        status: answer.status,
+        headers: { "Content-Type": "application/json" },
+      });
+    }),
+  );
+  return routes;
+}
+
+beforeEach(() => {
+  document.cookie = "mr_csrf=csrf-token";
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  document.cookie = "mr_csrf=; expires=Thu, 01 Jan 1970 00:00:00 GMT";
+});
+
+describe("Ended session", () => {
+  it("goes back to the sign-in when a read answers 401", async () => {
+    const routes = mockServer();
+    render(<App />);
+    await screen.findByRole("tab", { name: "Audit" });
+
+    routes["GET /api/audit"] = { status: 401, body: { detail: "session expired" } };
+    await userEvent.click(screen.getByRole("tab", { name: "Audit" }));
+
+    await screen.findByRole("heading", { name: /Sign in to MediaRefinery/ });
+    expect(screen.getByRole("status")).toHaveTextContent(/session has ended/);
+  });
+
+  it("goes back to the sign-in when a change answers 401", async () => {
+    mockServer({
+      "POST /api/scans/7/undo": { status: 401, body: { detail: "session revoked" } },
+    });
+    render(<App />);
+    await userEvent.click(await screen.findByRole("button", { name: "Undo" }));
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Undo" }));
+
+    await screen.findByRole("heading", { name: /Sign in to MediaRefinery/ });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("goes to the sign-in when the session ends while the page loads", async () => {
+    mockServer({ "GET /api/models": { status: 401 } });
+    render(<App />);
+    await screen.findByRole("heading", { name: /Sign in to MediaRefinery/ });
+  });
+
+  it("keeps the session after a wrong Locked Folder PIN", async () => {
+    const ended = vi.fn();
+    const stop = onSessionExpired(ended);
+    const routes = mockServer({
+      "POST /api/me/locked-folder/unlock": {
+        status: 401,
+        body: { detail: "invalid pin" },
+      },
+    });
+    await expect(unlockLockedFolder(7, "0000")).rejects.toThrow("pin");
+    expect(ended).not.toHaveBeenCalled();
+
+    routes["POST /api/me/locked-folder/unlock"] = {
+      status: 401,
+      body: { detail: "no active session" },
+    };
+    await expect(unlockLockedFolder(7, "0000")).rejects.toThrow("generic");
+    expect(ended).toHaveBeenCalledTimes(1);
+    stop();
+  });
+});
+
+describe("Errors in dialogs", () => {
+  it("shows a failed undo inside its dialog", async () => {
+    mockServer({ "POST /api/scans/7/undo": { status: 500 } });
+    render(<App />);
+    await userEvent.click(await screen.findByRole("button", { name: "Undo" }));
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Undo" }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(/undo failed/);
+  });
+
+  it("shows failed model changes inside their dialogs", async () => {
+    mockServer({
+      "POST /api/models/install": { status: 500 },
+      "DELETE /api/models/1": { status: 500 },
+    });
+    render(<App />);
+    await userEvent.click(await screen.findByRole("tab", { name: "Models" }));
+
+    await userEvent.click(await screen.findByRole("button", { name: "Install" }));
+    let dialog = await screen.findByRole("dialog");
+    await userEvent.click(within(dialog).getByRole("checkbox"));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Install" }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(/Install failed/);
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+
+    await userEvent.click(await screen.findByRole("button", { name: "Uninstall" }));
+    dialog = await screen.findByRole("dialog");
+    expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Uninstall" }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(/Uninstall failed/);
+  });
+});
+
+describe("Scan start errors", () => {
+  it.each([
+    ["no active model installed", /no active model installed\. Add a model in the Models tab/],
+    ["scan already running", /^scan already running$/],
+  ])("shows the server's reason: %s", async (detail, expected) => {
+    mockServer({
+      "GET /api/me/categories": {
+        status: 200,
+        body: {
+          categories: {},
+          active_model_sha256: "a",
+          last_seen_model_sha256: "b",
+          needs_reclassify: true,
+        },
+      },
+      "POST /api/scans": { status: 409, body: { detail } },
+    });
+    render(<App />);
+    await userEvent.click(await screen.findByRole("button", { name: /Start re-scan/ }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(expected);
+  });
+});
+
+describe("Dashboard tabs", () => {
+  it("moves with the arrow keys, Home and End", async () => {
+    mockServer();
+    render(<App />);
+    const runs = await screen.findByRole("tab", { name: "Runs" });
+    runs.focus();
+
+    const expectSelected = async (name: string) => {
+      const tab = screen.getByRole("tab", { name });
+      await waitFor(() => expect(tab).toHaveAttribute("aria-selected", "true"));
+      expect(tab).toHaveFocus();
+    };
+    await userEvent.keyboard("{ArrowRight}");
+    await expectSelected("Audit");
+    await userEvent.keyboard("{ArrowLeft}{ArrowLeft}");
+    await expectSelected("Settings");
+    await userEvent.keyboard("{Home}");
+    await expectSelected("Runs");
+    await userEvent.keyboard("{End}");
+    await expectSelected("Settings");
+  });
+});

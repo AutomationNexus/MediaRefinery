@@ -7,16 +7,20 @@ const PAGE_SIZE = 25;
 export default function AuditTable() {
   const [entries, setEntries] = useState<AuditEntry[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
   const [page, setPage] = useState(0);
 
   async function refresh() {
     setError(null);
+    setLoading(true);
     try {
       const list = await listAudit();
       setEntries(list);
       setPage(0);
     } catch (err) {
       setError((err as Error).message);
+    } finally {
+      setLoading(false);
     }
   }
 
@@ -43,7 +47,8 @@ export default function AuditTable() {
         <button
           type="button"
           onClick={refresh}
-          className="rounded border border-slate-300 px-3 py-1 text-sm hover:bg-slate-50 dark:border-slate-600 dark:hover:bg-slate-700"
+          disabled={loading}
+          className="rounded border border-slate-300 px-3 py-1 text-sm hover:bg-slate-50 disabled:opacity-60 dark:border-slate-600 dark:hover:bg-slate-700"
         >
           {t("dashboard.refresh")}
         </button>

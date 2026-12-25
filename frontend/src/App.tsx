@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import {
+  ApiError,
   ApiKeyStatus,
   BootstrapStatus,
   InstalledModel,
@@ -8,6 +9,7 @@ import {
   getApiKeyStatus,
   getInstalledModels,
   getMe,
+  onSessionExpired,
 } from "./api/client";
 import LoginPage from "./pages/LoginPage";
 import Wizard from "./pages/Wizard";
@@ -42,11 +44,13 @@ type Snapshot = {
 export default function App() {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [sessionEnded, setSessionEnded] = useState(false);
 
   const refresh = useCallback(async () => {
     setError(null);
+    let bootstrap: BootstrapStatus | null = null;
     try {
-      const bootstrap = await getBootstrap();
+      bootstrap = await getBootstrap();
       let me: MeResponse | null = null;
       let models: InstalledModel[] = [];
       let apiKeyStatus = NO_API_KEYS;
@@ -58,10 +62,28 @@ export default function App() {
         }
       }
       setSnapshot({ bootstrap, me, models, apiKeyStatus });
+      setSessionEnded(false);
     } catch (err) {
+      if (bootstrap !== null && err instanceof ApiError && err.status === 401) {
+        // The session ended while the rest was loading.
+        setSnapshot({ bootstrap, me: null, models: [], apiKeyStatus: NO_API_KEYS });
+        return;
+      }
       setError((err as Error).message);
     }
   }, []);
+
+  useEffect(
+    () =>
+      onSessionExpired(() => {
+        setSessionEnded(true);
+        setSnapshot(
+          (prev) =>
+            prev && { ...prev, me: null, models: [], apiKeyStatus: NO_API_KEYS },
+        );
+      }),
+    [],
+  );
 
   useEffect(() => {
     refresh();
@@ -98,7 +120,12 @@ export default function App() {
     return <Wizard key="setup" phase="setup" onSetupRecorded={refresh} />;
   }
   if (snapshot.me === null) {
-    return <LoginPage onLoggedIn={refresh} />;
+    return (
+      <LoginPage
+        notice={sessionEnded ? t("login.session_ended") : undefined}
+        onLoggedIn={refresh}
+      />
+    );
   }
   // Without real scans (demo mode) the active model has no file on disk.
   const realScans = snapshot.apiKeyStatus.required_for_scans;

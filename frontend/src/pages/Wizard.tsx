@@ -9,6 +9,7 @@ import {
   storeApiKey,
 } from "../api/client";
 import { t } from "../lib/i18n";
+import { scanErrorMessage } from "../lib/scanError";
 
 // Two phases of the first-run journey:
 //   - "setup": fresh container, bootstrap not yet recorded. Steps 1-2.
@@ -154,7 +155,12 @@ function SetupSteps({
         </p>
       ) : null}
       <Footer>
-        <button type="button" onClick={onBack} className={secondaryBtn}>
+        <button
+          type="button"
+          onClick={onBack}
+          disabled={submitting}
+          className={secondaryBtn}
+        >
           {t("wizard.back")}
         </button>
         <button
@@ -381,7 +387,12 @@ function InstallSteps({
           </p>
         ) : null}
         <Footer>
-          <button type="button" onClick={back} className={secondaryBtn}>
+          <button
+            type="button"
+            onClick={back}
+            disabled={installing}
+            className={secondaryBtn}
+          >
             {t("wizard.back")}
           </button>
           {!installed ? (
@@ -449,7 +460,12 @@ function InstallSteps({
           </p>
         ) : null}
         <Footer>
-          <button type="button" onClick={back} className={secondaryBtn}>
+          <button
+            type="button"
+            onClick={back}
+            disabled={apiKeyBusy}
+            className={secondaryBtn}
+          >
             {t("wizard.back")}
           </button>
           {!apiKeySaved ? (
@@ -500,7 +516,12 @@ function InstallSteps({
           </p>
         ) : null}
         <Footer>
-          <button type="button" onClick={back} className={secondaryBtn}>
+          <button
+            type="button"
+            onClick={back}
+            disabled={scanState.kind === "starting"}
+            className={secondaryBtn}
+          >
             {t("wizard.back")}
           </button>
           {scanState.kind !== "started" ? (
@@ -515,7 +536,7 @@ function InstallSteps({
                 } catch (err) {
                   setScanState({
                     kind: "error",
-                    message: t("wizard.scan.error"),
+                    message: scanErrorMessage(err),
                   });
                 }
               }}
@@ -587,4 +608,4 @@ function Footer({ children }: { children: React.ReactNode }) {
 const primaryBtn =
   "rounded bg-slate-900 px-3 py-2 text-sm text-white hover:bg-slate-700 disabled:opacity-60 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-slate-300";
 const secondaryBtn =
-  "rounded border border-slate-300 px-3 py-2 text-sm hover:bg-slate-100 dark:border-slate-600 dark:hover:bg-slate-700";
+  "rounded border border-slate-300 px-3 py-2 text-sm hover:bg-slate-100 disabled:opacity-60 dark:border-slate-600 dark:hover:bg-slate-700";

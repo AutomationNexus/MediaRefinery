@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   AssetRow,
   EventGroup,
@@ -23,7 +23,12 @@ export default function AssetsList() {
   const [query, setQuery] = useState("");
   const [searchMode, setSearchMode] = useState<"metadata" | "semantic">("metadata");
 
+  const latestLoad = useRef(0);
+  const [loading, setLoading] = useState(false);
+
   async function load(cursor: string | null) {
+    const request = ++latestLoad.current;
+    setLoading(true);
     setError(null);
     setAssets(null);
     try {
@@ -34,10 +39,14 @@ export default function AssetsList() {
         q: query || undefined,
         search_mode: searchMode,
       });
+      if (request !== latestLoad.current) return;
       setAssets(r.assets);
       setNextCursor(r.next_cursor);
     } catch (err) {
+      if (request !== latestLoad.current) return;
       setError((err as Error).message);
+    } finally {
+      if (request === latestLoad.current) setLoading(false);
     }
   }
 
@@ -203,7 +212,8 @@ export default function AssetsList() {
               setHistory([null]);
               load(null);
             }}
-            className="rounded border border-slate-300 px-3 py-1 text-xs hover:bg-slate-50 dark:border-slate-600 dark:hover:bg-slate-700"
+            disabled={loading}
+            className="rounded border border-slate-300 px-3 py-1 text-xs hover:bg-slate-50 disabled:opacity-60 dark:border-slate-600 dark:hover:bg-slate-700"
           >
             {t("assets.filter.apply")}
           </button>
@@ -214,7 +224,7 @@ export default function AssetsList() {
           {error}
         </p>
       )}
-      {assets === null ? (
+      {assets === null && error !== null ? null : assets === null ? (
         <p role="status" aria-live="polite">
           {t("assets.loading")}
         </p>
@@ -236,7 +246,7 @@ export default function AssetsList() {
         <button
           type="button"
           onClick={goPrev}
-          disabled={atFirstPage}
+          disabled={atFirstPage || loading}
           className="rounded border border-slate-300 px-2 py-1 text-xs hover:bg-slate-50 disabled:opacity-50 dark:border-slate-600 dark:hover:bg-slate-700"
         >
           {t("assets.prev")}
@@ -244,7 +254,7 @@ export default function AssetsList() {
         <button
           type="button"
           onClick={goNext}
-          disabled={atLastPage}
+          disabled={atLastPage || loading}
           className="rounded border border-slate-300 px-2 py-1 text-xs hover:bg-slate-50 disabled:opacity-50 dark:border-slate-600 dark:hover:bg-slate-700"
         >
           {t("assets.next")}

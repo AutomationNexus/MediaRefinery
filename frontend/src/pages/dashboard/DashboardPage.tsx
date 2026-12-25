@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { KeyboardEvent, useEffect, useState } from "react";
 import {
   MeResponse,
   getCategories,
@@ -6,6 +6,7 @@ import {
   startScan,
 } from "../../api/client";
 import { t } from "../../lib/i18n";
+import { scanErrorMessage } from "../../lib/scanError";
 import AuditTable from "./AuditTable";
 import CategoriesEditor from "./CategoriesEditor";
 import PoliciesEditor from "./PoliciesEditor";
@@ -21,6 +22,15 @@ import UnlockPanel from "./settings/UnlockPanel";
 
 type Tab = "runs" | "audit" | "assets" | "events" | "models" | "settings";
 
+const ALL_TABS: Tab[] = [
+  "runs",
+  "audit",
+  "assets",
+  "events",
+  "models",
+  "settings",
+];
+
 interface Props {
   me: MeResponse;
   onLoggedOut: () => void;
@@ -33,6 +43,9 @@ export default function DashboardPage({ me, onLoggedOut }: Props) {
   const [rescanBusy, setRescanBusy] = useState(false);
   const [rescanMessage, setRescanMessage] = useState<string | null>(null);
   const [rescanError, setRescanError] = useState<string | null>(null);
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  const tabs = ALL_TABS.filter((id) => id !== "models" || me.is_admin);
 
   useEffect(() => {
     (async () => {
@@ -54,18 +67,39 @@ export default function DashboardPage({ me, onLoggedOut }: Props) {
       setRescanMessage(t("dashboard.reclassify.started", { run_id: resp.run_id }));
       setNeedsReclassify(false);
     } catch (err) {
-      setRescanError((err as Error).message);
+      setRescanError(scanErrorMessage(err));
     } finally {
       setRescanBusy(false);
     }
   }
 
+  function selectTab(id: Tab) {
+    setTab(id);
+    setOpenRunId(null);
+  }
+
+  function handleTabKey(event: KeyboardEvent<HTMLElement>) {
+    const index = tabs.indexOf(tab);
+    let next: Tab;
+    if (event.key === "ArrowRight") next = tabs[(index + 1) % tabs.length];
+    else if (event.key === "ArrowLeft")
+      next = tabs[(index - 1 + tabs.length) % tabs.length];
+    else if (event.key === "Home") next = tabs[0];
+    else if (event.key === "End") next = tabs[tabs.length - 1];
+    else return;
+    event.preventDefault();
+    selectTab(next);
+    document.getElementById(`tab-${next}`)?.focus();
+  }
+
   async function handleLogout() {
+    setLoggingOut(true);
     try {
       await logout();
     } catch {
       // even on error we tear down — server-side row is gone or stale
     }
+    setLoggingOut(false);
     onLoggedOut();
   }
 
@@ -83,7 +117,8 @@ export default function DashboardPage({ me, onLoggedOut }: Props) {
             <button
               type="button"
               onClick={handleLogout}
-              className="rounded border border-slate-300 px-3 py-1 hover:bg-slate-50 dark:border-slate-600 dark:hover:bg-slate-700"
+              disabled={loggingOut}
+              className="rounded border border-slate-300 px-3 py-1 hover:bg-slate-50 disabled:opacity-60 dark:border-slate-600 dark:hover:bg-slate-700"
             >
               {t("dashboard.logout")}
             </button>
@@ -123,12 +158,8 @@ export default function DashboardPage({ me, onLoggedOut }: Props) {
           </p>
         )}
 
-        <nav role="tablist" aria-label={t("dashboard.title")} className="flex space-x-2 border-b border-slate-200 dark:border-slate-700">
-          {(
-            (
-              ["runs", "audit", "assets", "events", "models", "settings"] as Tab[]
-            ).filter((id) => (id === "models" ? me.is_admin : true))
-          ).map((id) => {
+        <nav role="tablist" aria-label={t("dashboard.title")} onKeyDown={handleTabKey} className="flex space-x-2 border-b border-slate-200 dark:border-slate-700">
+          {tabs.map((id) => {
             const labelKey = `dashboard.tab.${id}` as const;
             const selected = tab === id;
             return (
@@ -139,10 +170,7 @@ export default function DashboardPage({ me, onLoggedOut }: Props) {
                 aria-controls={`panel-${id}`}
                 id={`tab-${id}`}
                 tabIndex={selected ? 0 : -1}
-                onClick={() => {
-                  setTab(id);
-                  setOpenRunId(null);
-                }}
+                onClick={() => selectTab(id)}
                 className={
                   "px-3 py-2 text-sm " +
                   (selected

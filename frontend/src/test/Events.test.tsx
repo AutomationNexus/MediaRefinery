@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import DashboardPage from "../pages/dashboard/DashboardPage";
 
@@ -196,6 +196,11 @@ function setupFetchMock() {
   return { calls };
 }
 
+async function confirmDialog(action: string) {
+  const dialog = await screen.findByRole("dialog");
+  await userEvent.click(within(dialog).getByRole("button", { name: action }));
+}
+
 async function openEventsTab() {
   await userEvent.click(screen.getByRole("tab", { name: "Events" }));
 }
@@ -237,6 +242,7 @@ describe("EventsTab", () => {
       "event-2",
     );
     await userEvent.click(screen.getByRole("button", { name: "Merge" }));
+    await confirmDialog("Merge");
     await screen.findByText("Events merged.");
 
     await userEvent.click(screen.getByLabelText("Select asset-1"));
@@ -248,11 +254,13 @@ describe("EventsTab", () => {
     await screen.findByText("Assets split into a new event.");
 
     await userEvent.click(screen.getAllByRole("button", { name: "Remove" })[0]);
+    await confirmDialog("Remove");
     await screen.findByText("Asset removed from event.");
 
     await userEvent.click(
       screen.getByRole("button", { name: "Reset automatic grouping" }),
     );
+    await confirmDialog("Reset automatic grouping");
     await screen.findByText("Automatic grouping restored.");
 
     await waitFor(() => {
@@ -265,5 +273,75 @@ describe("EventsTab", () => {
         }),
       ).toBe(true);
     });
+  });
+
+  it.each([
+    ["merge", "Merge", "Merge these events?"],
+    ["remove", "Remove", "Remove this asset from the event?"],
+    ["reset", "Reset automatic grouping", "Reset automatic grouping?"],
+  ])("does not %s when the question is cancelled", async (_kind, button, title) => {
+    const { calls } = setupFetchMock();
+    render(<DashboardPage me={ME} onLoggedOut={() => undefined} />);
+    await openEventsTab();
+    await userEvent.click(await screen.findByText("Berlin trip"));
+    await screen.findByText("asset-1");
+
+    await userEvent.click(screen.getAllByRole("button", { name: button })[0]);
+    const dialog = await screen.findByRole("dialog", { name: title });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+    expect(calls.filter((c) => c.init?.method === "POST")).toHaveLength(0);
+  });
+
+  it("locks the dialog while a change runs and shows its error inside", async () => {
+    setupFetchMock();
+    const base = globalThis.fetch;
+    let answer!: (r: Response) => void;
+    globalThis.fetch = ((url: RequestInfo | URL, init?: RequestInit) =>
+      String(url).endsWith("/api/me/events/merge")
+        ? new Promise<Response>((resolve) => (answer = resolve))
+        : base(url, init)) as typeof fetch;
+
+    render(<DashboardPage me={ME} onLoggedOut={() => undefined} />);
+    await openEventsTab();
+    await userEvent.click(await screen.findByText("Berlin trip"));
+    await screen.findByText("asset-1");
+    await userEvent.click(screen.getByRole("button", { name: "Merge" }));
+    await confirmDialog("Merge");
+
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByRole("button", { name: "Merge" })).toBeDisabled();
+    expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeDisabled();
+
+    answer(new Response(null, { status: 500 }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      /event merge failed/,
+    );
+    expect(within(dialog).getByRole("button", { name: "Merge" })).toBeEnabled();
+  });
+
+  it("keeps the event that was opened last when an older answer arrives late", async () => {
+    setupFetchMock();
+    const base = globalThis.fetch;
+    let releaseFirst!: () => void;
+    const firstMayAnswer = new Promise<void>((resolve) => (releaseFirst = resolve));
+    globalThis.fetch = (async (url: RequestInfo | URL, init?: RequestInit) => {
+      if (String(url).endsWith("/api/me/events/event-1")) await firstMayAnswer;
+      return base(url, init);
+    }) as typeof fetch;
+
+    render(<DashboardPage me={ME} onLoggedOut={() => undefined} />);
+    await openEventsTab();
+    await userEvent.click(await screen.findByText("Berlin trip"));
+    await userEvent.click(screen.getByText("Munich visit"));
+    await screen.findByText("asset-3");
+
+    releaseFirst();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.getByText("asset-3")).toBeInTheDocument();
+    expect(screen.queryByText("asset-1")).not.toBeInTheDocument();
   });
 });

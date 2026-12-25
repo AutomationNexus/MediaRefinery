@@ -17,7 +17,13 @@ const en: Record<string, string> = {
   "login.error.generic": "Sign-in failed. Please try again.",
   "login.success": "Signed in.",
 
+  "login.session_ended": "Your session has ended. Sign in again.",
+
   "app.retry": "Try again",
+  "dialog.cancel": "Cancel",
+
+  "scan.error.add_model": "Add a model in the Models tab of the dashboard (admin only).",
+  "scan.error.unreachable": "Could not reach the MediaRefinery service.",
 
   "wizard.title": "Set up MediaRefinery",
   "wizard.step": "Step {n} of {total}",
@@ -64,7 +70,6 @@ const en: Record<string, string> = {
   "wizard.scan.action": "Start dry-run scan",
   "wizard.scan.starting": "Starting…",
   "wizard.scan.started": "Scan started — run #{run_id}.",
-  "wizard.scan.error": "Could not start the scan.",
   "wizard.done.title": "All set",
   "wizard.done.body":
     "MediaRefinery is configured. Open the dashboard to review your scan and refine your categories.",
@@ -139,13 +144,22 @@ const en: Record<string, string> = {
   "events.merge.label": "Merge another event into this one",
   "events.merge.none": "Choose event",
   "events.merge.action": "Merge",
+  "events.merge.confirm.title": "Merge these events?",
+  "events.merge.confirm.body":
+    "All assets of \"{source}\" move into \"{target}\", and \"{source}\" is removed from the list.",
   "events.merge.saved": "Events merged.",
   "events.split.label": "New event name for selected assets",
   "events.split.action": "Split {n} asset(s)",
   "events.split.saved": "Assets split into a new event.",
   "events.remove.action": "Remove",
+  "events.remove.confirm.title": "Remove this asset from the event?",
+  "events.remove.confirm.body":
+    "{asset_id} is taken out of \"{title}\". The asset itself is not changed.",
   "events.remove.saved": "Asset removed from event.",
   "events.reset.action": "Reset automatic grouping",
+  "events.reset.confirm.title": "Reset automatic grouping?",
+  "events.reset.confirm.body":
+    "Your manual changes to \"{title}\" are discarded and its assets go back to their automatic groups.",
   "events.reset.saved": "Automatic grouping restored.",
   "events.assets.empty": "This event has no assets.",
   "events.assets.select": "Select",
@@ -175,7 +189,6 @@ const en: Record<string, string> = {
   "runs.undo.confirm.title": "Undo run #{run_id}?",
   "runs.undo.confirm.body":
     "This marks every successful action in this run as reverted in the audit log. Locked Folder moves are reverted via Immich; tag and album writes are not auto-rolled-back at the source.",
-  "runs.undo.cancel": "Cancel",
   "runs.undo.confirm": "Undo",
   "runs.undo.done": "Reverted {n} action(s).",
   "runs.detail.title": "Run #{run_id}",
@@ -315,7 +328,6 @@ const en: Record<string, string> = {
   "models.uninstall.confirm.title": "Uninstall {name}?",
   "models.uninstall.confirm.body":
     "The model file is removed from disk. The active marker is cleared if it was active. This cannot be undone, but the model can be re-installed from the catalog.",
-  "models.uninstall.cancel": "Cancel",
   "models.uninstall.confirm": "Uninstall",
   "models.error.install": "Install failed.",
   "models.error.uninstall": "Uninstall failed.",

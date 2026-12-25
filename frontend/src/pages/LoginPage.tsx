@@ -8,7 +8,12 @@ type Status =
   | { kind: "error"; message: string }
   | { kind: "success" };
 
-export default function LoginPage({ onLoggedIn }: { onLoggedIn?: () => void }) {
+interface Props {
+  notice?: string;
+  onLoggedIn?: () => void;
+}
+
+export default function LoginPage({ notice, onLoggedIn }: Props) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [status, setStatus] = useState<Status>({ kind: "idle" });
@@ -45,6 +50,12 @@ export default function LoginPage({ onLoggedIn }: { onLoggedIn?: () => void }) {
         <h1 id="login-title" className="text-xl font-semibold">
           {t("login.title")}
         </h1>
+
+        {notice !== undefined && status.kind === "idle" && (
+          <p role="status" className="text-sm text-amber-800 dark:text-amber-200">
+            {notice}
+          </p>
+        )}
 
         <label className="block text-sm">
           <span className="mb-1 block">{t("login.email")}</span>
