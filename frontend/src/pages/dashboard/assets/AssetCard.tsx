@@ -103,7 +103,7 @@ export default function AssetCard({ asset, categories, onOverride }: Props) {
           <div className="space-y-2 rounded border border-slate-200 p-2 text-xs dark:border-slate-700">
             <div className="flex flex-wrap gap-1">
               {badges.length === 0 ? (
-                <span className="text-slate-500">{t("assets.analysis.none")}</span>
+                <span className="text-slate-500 dark:text-slate-400">{t("assets.analysis.none")}</span>
               ) : (
                 badges.map((badge) => (
                   <span
@@ -116,17 +116,17 @@ export default function AssetCard({ asset, categories, onOverride }: Props) {
               )}
             </div>
             <dl className="grid grid-cols-2 gap-x-2 gap-y-1">
-              <dt className="text-slate-500">{t("assets.analysis.safety")}</dt>
+              <dt className="text-slate-500 dark:text-slate-400">{t("assets.analysis.safety")}</dt>
               <dd>
                 {analysis.safety_label ?? "unknown"}
                 {analysis.safety_confidence !== null &&
                   ` ${Math.round(analysis.safety_confidence * 100)}%`}
               </dd>
-              <dt className="text-slate-500">{t("assets.analysis.people")}</dt>
+              <dt className="text-slate-500 dark:text-slate-400">{t("assets.analysis.people")}</dt>
               <dd>{analysis.people_count}</dd>
-              <dt className="text-slate-500">{t("assets.analysis.ocr")}</dt>
+              <dt className="text-slate-500 dark:text-slate-400">{t("assets.analysis.ocr")}</dt>
               <dd>{analysis.ocr_available ? "yes" : "no"}</dd>
-              <dt className="text-slate-500">{t("assets.analysis.event")}</dt>
+              <dt className="text-slate-500 dark:text-slate-400">{t("assets.analysis.event")}</dt>
               <dd className="truncate" title={eventLabel ?? ""}>
                 {eventLabel ?? "-"}
               </dd>
@@ -153,13 +153,13 @@ export default function AssetCard({ asset, categories, onOverride }: Props) {
             ) : detail !== null ? (
               <>
                 <dl className="grid grid-cols-2 gap-x-2 gap-y-1">
-                  <dt className="text-slate-500">{t("assets.detail.document")}</dt>
+                  <dt className="text-slate-500 dark:text-slate-400">{t("assets.detail.document")}</dt>
                   <dd>{detail.document?.type ?? "-"}</dd>
-                  <dt className="text-slate-500">{t("assets.detail.reasons")}</dt>
+                  <dt className="text-slate-500 dark:text-slate-400">{t("assets.detail.reasons")}</dt>
                   <dd>{documentReasons.length ? documentReasons.join(", ") : "-"}</dd>
-                  <dt className="text-slate-500">{t("assets.detail.ocr_status")}</dt>
+                  <dt className="text-slate-500 dark:text-slate-400">{t("assets.detail.ocr_status")}</dt>
                   <dd>{detail.ocr?.status ?? "-"}</dd>
-                  <dt className="text-slate-500">{t("assets.detail.subtypes")}</dt>
+                  <dt className="text-slate-500 dark:text-slate-400">{t("assets.detail.subtypes")}</dt>
                   <dd>
                     {subtypeLabels.length
                       ? subtypeLabels
@@ -180,7 +180,7 @@ export default function AssetCard({ asset, categories, onOverride }: Props) {
                       {ocrText}
                     </pre>
                   ) : (
-                    <p className="text-slate-500">{t("assets.detail.ocr_empty")}</p>
+                    <p className="text-slate-500 dark:text-slate-400">{t("assets.detail.ocr_empty")}</p>
                   )}
                 </div>
               </>
@@ -205,7 +205,7 @@ export default function AssetCard({ asset, categories, onOverride }: Props) {
           ))}
         </select>
         {busy && (
-          <p role="status" aria-live="polite" className="text-xs text-slate-500">
+          <p role="status" aria-live="polite" className="text-xs text-slate-500 dark:text-slate-400">
             {t("assets.override.saving")}
           </p>
         )}

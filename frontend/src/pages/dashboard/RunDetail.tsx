@@ -63,7 +63,7 @@ export default function RunDetail({ runId, onBack }: Props) {
             {run.actions.map((action, idx) => (
               <tr
                 key={`${action.asset_id}-${idx}`}
-                className="border-b border-slate-100 dark:border-slate-800"
+                className="border-b border-slate-100 dark:border-slate-700"
               >
                 <td className="py-2 font-mono text-xs">{action.action_name}</td>
                 <td className="font-mono text-xs">{action.asset_id}</td>

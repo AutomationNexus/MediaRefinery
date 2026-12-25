@@ -145,7 +145,7 @@ export default function DashboardPage({ me, onLoggedOut }: Props) {
               type="button"
               onClick={triggerRescan}
               disabled={rescanBusy}
-              className="mt-3 rounded bg-amber-600 px-3 py-1 text-white hover:bg-amber-700 disabled:opacity-60"
+              className="mt-3 rounded bg-amber-700 px-3 py-1 text-white hover:bg-amber-800 disabled:opacity-60"
             >
               {rescanBusy
                 ? t("dashboard.reclassify.starting")

@@ -444,7 +444,7 @@ function EventAssets({
         </thead>
         <tbody>
           {assets.map((asset) => (
-            <tr key={asset.asset_id} className="border-b border-slate-100 dark:border-slate-800">
+            <tr key={asset.asset_id} className="border-b border-slate-100 dark:border-slate-700">
               <td className="py-2 pr-3">
                 <input
                   type="checkbox"

@@ -178,7 +178,7 @@ export default function ModelsTab() {
                 <div className="space-y-0.5">
                   <div className="font-medium">
                     {m.name}{" "}
-                    <span className="text-xs text-slate-500">{m.version}</span>
+                    <span className="text-xs text-slate-500 dark:text-slate-400">{m.version}</span>
                     {m.active && (
                       <span className="ml-2 rounded bg-emerald-100 px-1.5 py-0.5 text-xs font-semibold text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200">
                         {t("models.installed.active")}
@@ -190,7 +190,7 @@ export default function ModelsTab() {
                       </span>
                     )}
                   </div>
-                  <div className="font-mono text-xs text-slate-500">
+                  <div className="font-mono text-xs text-slate-500 dark:text-slate-400">
                     {m.sha256.slice(0, 16)}…
                   </div>
                 </div>
@@ -228,7 +228,7 @@ export default function ModelsTab() {
                 <div className="flex items-center justify-between">
                   <div className="font-medium">
                     {m.name}{" "}
-                    <span className="text-xs text-slate-500">({m.kind})</span>
+                    <span className="text-xs text-slate-500 dark:text-slate-400">({m.kind})</span>
                   </div>
                   {m.installed ? (
                     <span className="rounded bg-slate-100 px-2 py-1 text-xs text-slate-700 dark:bg-slate-700 dark:text-slate-200">
@@ -251,7 +251,7 @@ export default function ModelsTab() {
                     </span>
                   )}
                 </div>
-                <div className="text-xs text-slate-500">
+                <div className="text-xs text-slate-500 dark:text-slate-400">
                   {t("models.catalog.size")}: {formatSize(m.size_bytes)} ·{" "}
                   {t("models.catalog.license")}: {m.license}
                   {m.license_url !== null && (
@@ -268,7 +268,7 @@ export default function ModelsTab() {
                     </>
                   )}
                 </div>
-                <div className="font-mono text-xs text-slate-500">
+                <div className="font-mono text-xs text-slate-500 dark:text-slate-400">
                   {t("models.catalog.sha256")}: {m.sha256.slice(0, 24)}…
                 </div>
               </li>

@@ -94,7 +94,7 @@ export default function RunsList({ onOpenRun }: Props) {
             {scans.map((scan) => (
               <tr
                 key={scan.run_id}
-                className="border-b border-slate-100 dark:border-slate-800"
+                className="border-b border-slate-100 dark:border-slate-700"
               >
                 <td className="py-2">#{scan.run_id}</td>
                 <td>{scan.status}</td>

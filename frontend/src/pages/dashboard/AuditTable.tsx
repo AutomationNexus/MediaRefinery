@@ -79,7 +79,7 @@ export default function AuditTable() {
               {visible.map((entry) => (
                 <tr
                   key={entry.id}
-                  className="border-b border-slate-100 dark:border-slate-800"
+                  className="border-b border-slate-100 dark:border-slate-700"
                 >
                   <td className="py-2 font-mono text-xs">{entry.at}</td>
                   <td>{entry.action}</td>
