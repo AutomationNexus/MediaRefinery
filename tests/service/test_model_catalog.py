@@ -223,3 +223,17 @@ def test_missing_required_field(tmp_path):
     _write(p, {"$schema_version": SUPPORTED_SCHEMA_VERSION, "models": [bad]})
     with pytest.raises(CatalogError, match="missing field"):
         load_catalog(p)
+
+
+def test_unknown_output_kind_is_refused(tmp_path):
+    """Test unknown output kind is refused."""
+    p = tmp_path / "c.json"
+    _write(
+        p,
+        {
+            "$schema_version": SUPPORTED_SCHEMA_VERSION,
+            "models": [_entry(output_kind="percent")],
+        },
+    )
+    with pytest.raises(CatalogError, match="output_kind"):
+        load_catalog(p)
