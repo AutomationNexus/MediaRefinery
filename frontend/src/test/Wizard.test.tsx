@@ -363,6 +363,29 @@ describe("API key check without an answer from Immich", () => {
   });
 });
 
+describe("Wizard step that gets an error", () => {
+  beforeEach(() => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 500 })));
+  });
+
+  it("says in a plain sentence that the model list is missing", async () => {
+    render(<Wizard phase="install" />);
+    expect(
+      await screen.findByText("The model list could not be loaded. Reload the page to try again."),
+    ).toBeInTheDocument();
+  });
+
+  it("says in a plain sentence that the acceptance is not confirmed", async () => {
+    render(<Wizard phase="setup" />);
+    await userEvent.click(screen.getByRole("checkbox"));
+    await userEvent.click(screen.getByRole("button", { name: /Continue/i }));
+    await userEvent.click(screen.getByRole("button", { name: /Record and continue/i }));
+    expect(
+      await screen.findByText("MediaRefinery did not confirm your acceptance. Try again in a moment."),
+    ).toBeInTheDocument();
+  });
+});
+
 describe("Key step with a model already there", () => {
   it("offers no way back", async () => {
     render(<Wizard phase="install" hasModel />);

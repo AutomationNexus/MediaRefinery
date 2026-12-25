@@ -174,8 +174,8 @@ function SetupSteps({
               await postBootstrap();
               setRecorded(true);
               onSetupRecorded?.();
-            } catch (err) {
-              setError((err as Error).message);
+            } catch {
+              setError(t("wizard.bootstrap.error"));
             } finally {
               setSubmitting(false);
             }
@@ -227,7 +227,7 @@ function InstallSteps({
     if (step === "catalog" && models === null) {
       getCatalog()
         .then((m) => setModels(m.filter(isClassifierCatalogModel)))
-        .catch((err) => setCatalogError((err as Error).message));
+        .catch(() => setCatalogError(t("wizard.catalog.error")));
     }
   }, [step, models]);
 

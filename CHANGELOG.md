@@ -31,6 +31,7 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) an
 - Merging, resetting, and removing in the Events tab ask for confirmation first.
 - The dashboard follows the dark mode of the system, and text that was hard to read has enough contrast.
 - The dashboard shows when demo mode is on, when a changed setting needs a restart, and why a scan failed or a setting was refused.
+- When the answer to a changed system setting is lost, the dashboard says that it is not known whether it was saved, and loads the stored values again. A run, the model list, or the first setup step that fails to load or save is reported in a plain sentence.
 
 ### Documentation
 

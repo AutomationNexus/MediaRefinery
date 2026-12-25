@@ -65,12 +65,14 @@ const en: Record<string, string> = {
   "wizard.bootstrap.body":
     "Recording acceptance creates the first-time configuration on this server. This is a one-time step and cannot be undone anonymously.",
   "wizard.bootstrap.submit": "Record and continue",
+  "wizard.bootstrap.error": "MediaRefinery did not confirm your acceptance. Try again in a moment.",
   "wizard.bootstrap.signin":
     "Acceptance recorded. Sign in with your Immich credentials to continue setup — the first user to sign in becomes the local administrator.",
   "wizard.catalog.title": "Choose a classifier model",
   "wizard.catalog.body":
     "Pick the model you want to install. The catalog is curated and pinned by SHA256; nothing else is downloaded.",
   "wizard.catalog.empty": "No installable models in the catalog.",
+  "wizard.catalog.error": "The model list could not be loaded. Reload the page to try again.",
   "wizard.license.title": "Review licence",
   "wizard.license.sha256": "Pinned SHA256",
   "wizard.license.size": "Download size",
@@ -221,6 +223,7 @@ const en: Record<string, string> = {
   "runs.undo.done": "Reverted {n} action(s) in the MediaRefinery record.",
   "runs.detail.title": "Run #{run_id}",
   "runs.detail.back": "← Back to runs",
+  "runs.detail.load_error": "The run could not be loaded. Go back and open it again.",
   "runs.detail.col.action": "Action",
   "runs.detail.col.asset": "Asset",
   "runs.detail.col.outcome": "Outcome",
@@ -410,6 +413,9 @@ const en: Record<string, string> = {
   "settings.system.error.stored": "The settings before it are saved.",
   "settings.system.error.none_stored": "Nothing was saved.",
   "settings.system.error.restart": "Restart MediaRefinery to apply them.",
+  "settings.system.error.unknown": "No answer came for {field}. It is not known whether it was saved.",
+  "settings.system.error.reloaded": "The fields show the stored values again. Check them and save once more.",
+  "settings.system.error.not_reloaded": "The stored values could not be loaded. Reload the page to see them.",
 
   "settings.danger.title": "Danger zone",
   "settings.danger.body":

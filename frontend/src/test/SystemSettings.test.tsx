@@ -121,6 +121,65 @@ describe("System settings saved in part", () => {
   });
 });
 
+describe("Lost answer to a changed system setting", () => {
+  // The server stores the public URL, but its answer does not arrive.
+  function loseAnswer(lose: () => Response, reload = 200) {
+    let gets = 0;
+    const fetchMock = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+      if ((init?.method ?? "GET") === "GET") {
+        gets += 1;
+        const base_url = gets === 1 ? "https://old.invalid" : "https://stored.invalid";
+        return new Response(JSON.stringify({ base_url }), { status: gets === 1 ? 200 : reload });
+      }
+      if (String(url).endsWith("/base_url")) return lose();
+      return new Response(JSON.stringify({ restart_required: true }), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+  }
+  const noConnection = () => {
+    throw new TypeError("Failed to fetch");
+  };
+
+  it.each([
+    ["no connection", noConnection],
+    ["an answer cut off", () => new Response("{", { status: 200 })],
+    ["a proxy that gave up", () => new Response("", { status: 504 })],
+  ])("says that the result is not known and shows the stored values (%s)", async (_name, lose) => {
+    loseAnswer(lose);
+    render(<SystemSettingsPanel />);
+    await userEvent.click(await screen.findByRole("button", { name: "Save system settings" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "No answer came for Public MediaRefinery URL. It is not known whether it was saved. " +
+        "The settings before it are saved. Restart MediaRefinery to apply them. " +
+        "The fields show the stored values again. Check them and save once more.",
+    );
+    expect(screen.getByRole("textbox", { name: "Public MediaRefinery URL" })).toHaveValue(
+      "https://stored.invalid",
+    );
+  });
+
+  it("does not say that nothing was saved when the first answer is lost", async () => {
+    mockServer(200, {}, { status: 502, body: {} });
+    render(<SystemSettingsPanel />);
+    await userEvent.click(await screen.findByRole("button", { name: "Save system settings" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(/^No answer came for Immich base URL\. It is not known/);
+    expect(alert).not.toHaveTextContent(/Nothing was saved|before it/);
+  });
+
+  it("keeps the form when the stored values cannot be loaded either", async () => {
+    loseAnswer(noConnection, 500);
+    render(<SystemSettingsPanel />);
+    await userEvent.click(await screen.findByRole("button", { name: "Save system settings" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /The stored values could not be loaded\. Reload the page to see them\.$/,
+    );
+    expect(screen.getByRole("textbox", { name: "Public MediaRefinery URL" })).toHaveValue(
+      "https://old.invalid",
+    );
+  });
+});
+
 describe("Refused system setting", () => {
   it("marks the field and links it to the message", async () => {
     mockServer(200, {}, { status: 422, body: { detail: "immich_base_url must be an http or https URL" } });
