@@ -72,7 +72,7 @@ export default function RunDetail({ runId, onBack }: Props) {
       )}
 
       {runError !== null && (
-        <p className="text-sm text-red-700 dark:text-red-400">{runError}</p>
+        <p role="alert" className="text-sm text-red-700 dark:text-red-400">{runError}</p>
       )}
 
       {run === null && error === null ? (

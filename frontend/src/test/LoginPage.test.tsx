@@ -111,3 +111,10 @@ describe("LoginPage", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(/Could not reach/i);
   });
 });
+
+describe("LoginPage after an ended session", () => {
+  it("moves the focus to the notice", () => {
+    render(<LoginPage notice="Your session has ended." />);
+    expect(screen.getByText("Your session has ended.")).toHaveFocus();
+  });
+});

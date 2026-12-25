@@ -56,6 +56,7 @@ export default function SystemSettingsPanel() {
   const [saving, setSaving] = useState(false);
   const [savedText, setSavedText] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [invalidKey, setInvalidKey] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -114,6 +115,7 @@ export default function SystemSettingsPanel() {
     if (!form) return;
     setSaving(true);
     setError(null);
+    setInvalidKey(null);
     setSavedText(null);
     let key = "";
     let stored = 0;
@@ -143,6 +145,7 @@ export default function SystemSettingsPanel() {
       }
       setSavedText(t(restart ? "settings.system.saved_restart" : "settings.saved"));
     } catch (err) {
+      if (err instanceof ApiError && err.status === 422) setInvalidKey(key);
       const parts = [
         failedText(key, err),
         t(stored > 0 ? "settings.system.error.stored" : "settings.system.error.none_stored"),
@@ -153,6 +156,11 @@ export default function SystemSettingsPanel() {
       setSaving(false);
     }
   }
+
+  const invalid = (key: string) =>
+    key === invalidKey
+      ? { "aria-invalid": true, "aria-describedby": "system-settings-error" }
+      : {};
 
   if (loadError !== null) {
     return (
@@ -180,6 +188,7 @@ export default function SystemSettingsPanel() {
         <input
           type="url"
           className="w-full rounded border border-slate-300 px-2 py-1 dark:border-slate-600 dark:bg-slate-900"
+          {...invalid("immich_base_url")}
           value={form.immich_base_url ?? ""}
           onChange={(e) => update("immich_base_url", e.target.value)}
         />
@@ -190,6 +199,7 @@ export default function SystemSettingsPanel() {
         <input
           type="url"
           className="w-full rounded border border-slate-300 px-2 py-1 dark:border-slate-600 dark:bg-slate-900"
+          {...invalid("base_url")}
           value={form.base_url ?? ""}
           onChange={(e) => update("base_url", e.target.value)}
         />
@@ -200,6 +210,7 @@ export default function SystemSettingsPanel() {
         <input
           type="text"
           className="w-full rounded border border-slate-300 px-2 py-1 dark:border-slate-600 dark:bg-slate-900"
+          {...invalid("trusted_proxies")}
           value={form.trusted_proxies ?? ""}
           onChange={(e) => update("trusted_proxies", e.target.value)}
         />
@@ -212,6 +223,7 @@ export default function SystemSettingsPanel() {
       <label className="flex items-center gap-2 text-sm">
         <input
           type="checkbox"
+          {...invalid("auto_scan_enabled")}
           checked={form.auto_scan_enabled ?? true}
           onChange={(e) => update("auto_scan_enabled", e.target.checked)}
         />
@@ -225,6 +237,7 @@ export default function SystemSettingsPanel() {
             type="number"
             min={60}
             className="w-full rounded border border-slate-300 px-2 py-1 dark:border-slate-600 dark:bg-slate-900"
+            {...invalid("session_ttl_seconds")}
             value={form.session_ttl_seconds ?? 43200}
             onChange={(e) =>
               update("session_ttl_seconds", Number(e.target.value))
@@ -237,6 +250,7 @@ export default function SystemSettingsPanel() {
             type="number"
             min={30}
             className="w-full rounded border border-slate-300 px-2 py-1 dark:border-slate-600 dark:bg-slate-900"
+            {...invalid("revalidate_interval_seconds")}
             value={form.revalidate_interval_seconds ?? 300}
             onChange={(e) =>
               update("revalidate_interval_seconds", Number(e.target.value))
@@ -249,6 +263,7 @@ export default function SystemSettingsPanel() {
             type="number"
             min={1}
             className="w-full rounded border border-slate-300 px-2 py-1 dark:border-slate-600 dark:bg-slate-900"
+            {...invalid("login_rate_per_min")}
             value={form.login_rate_per_min ?? 5}
             onChange={(e) =>
               update("login_rate_per_min", Number(e.target.value))
@@ -264,6 +279,7 @@ export default function SystemSettingsPanel() {
         <label className="flex items-center gap-2 text-sm">
           <input
             type="checkbox"
+            {...invalid("media_sampling.enabled")}
             checked={form.media_sampling?.enabled ?? false}
             onChange={(e) => updateSampling("enabled", e.target.checked)}
           />
@@ -276,6 +292,7 @@ export default function SystemSettingsPanel() {
             min={1}
             max={10}
             className="w-full rounded border border-slate-300 px-2 py-1 dark:border-slate-600 dark:bg-slate-900"
+            {...invalid("media_sampling.max_frames")}
             value={form.media_sampling?.max_frames ?? 3}
             onChange={(e) =>
               updateSampling("max_frames", Number(e.target.value))
@@ -291,6 +308,7 @@ export default function SystemSettingsPanel() {
         <label className="flex items-center gap-2 text-sm">
           <input
             type="checkbox"
+            {...invalid("ocr.enabled")}
             checked={form.ocr?.enabled ?? true}
             onChange={(e) => updateOcr("enabled", e.target.checked)}
           />
@@ -302,6 +320,7 @@ export default function SystemSettingsPanel() {
             type="number"
             min={1}
             className="w-full rounded border border-slate-300 px-2 py-1 dark:border-slate-600 dark:bg-slate-900"
+            {...invalid("ocr.max_inputs")}
             value={form.ocr?.max_inputs ?? 4}
             onChange={(e) => updateOcr("max_inputs", Number(e.target.value))}
           />
@@ -309,7 +328,7 @@ export default function SystemSettingsPanel() {
       </fieldset>
 
       {error !== null && (
-        <p role="alert" className="text-sm text-red-700 dark:text-red-400">
+        <p id="system-settings-error" role="alert" className="text-sm text-red-700 dark:text-red-400">
           {error}
         </p>
       )}

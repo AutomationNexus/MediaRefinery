@@ -95,3 +95,10 @@ describe("Run detail action errors", () => {
     expect(screen.queryByText(error_code)).not.toBeInTheDocument();
   });
 });
+
+describe("Run detail reason", () => {
+  it("is announced", async () => {
+    renderRun('{"error_code": "interrupted"}');
+    expect(await screen.findByRole("alert")).toHaveTextContent(/interrupted/);
+  });
+});

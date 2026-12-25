@@ -120,3 +120,16 @@ describe("System settings saved in part", () => {
     );
   });
 });
+
+describe("Refused system setting", () => {
+  it("marks the field and links it to the message", async () => {
+    mockServer(200, {}, { status: 422, body: { detail: "immich_base_url must be an http or https URL" } });
+    render(<SystemSettingsPanel />);
+    await userEvent.click(await screen.findByRole("button", { name: "Save system settings" }));
+    await screen.findByRole("alert");
+    const field = screen.getByRole("textbox", { name: "Immich base URL" });
+    expect(field).toHaveAttribute("aria-invalid", "true");
+    expect(field).toHaveAccessibleDescription(/must be an http or https URL/);
+    expect(screen.getByRole("textbox", { name: "Public MediaRefinery URL" })).not.toHaveAttribute("aria-invalid");
+  });
+});

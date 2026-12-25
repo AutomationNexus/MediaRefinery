@@ -1,4 +1,4 @@
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { ApiError, login } from "../api/client";
 import { t } from "../lib/i18n";
 
@@ -19,6 +19,12 @@ export default function LoginPage({ notice, onLoggedIn }: Props) {
   const [status, setStatus] = useState<Status>({ kind: "idle" });
 
   const submitting = status.kind === "submitting";
+
+  // The page replaced the one the user was on, so take the focus to the reason.
+  const noticeRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (notice !== undefined) noticeRef.current?.focus();
+  }, [notice]);
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -54,7 +60,7 @@ export default function LoginPage({ notice, onLoggedIn }: Props) {
         </h1>
 
         {notice !== undefined && status.kind === "idle" && (
-          <p role="status" className="text-sm text-amber-800 dark:text-amber-200">
+          <p ref={noticeRef} tabIndex={-1} role="status" className="text-sm text-amber-800 dark:text-amber-200">
             {notice}
           </p>
         )}
