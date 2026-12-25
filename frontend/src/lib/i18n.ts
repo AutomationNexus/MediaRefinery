@@ -338,8 +338,10 @@ const en: Record<string, string> = {
   "settings.system.saved_restart": "Saved. Restart MediaRefinery to apply the changes.",
   "settings.system.admin_only": "Only an admin can see the system settings.",
   "settings.system.error.load": "Could not load system settings.",
-  "settings.system.error.save": "Could not save system settings.",
-  "settings.system.error.refused": "Could not save all settings. {reason}.",
+  "settings.system.error.field": "Could not save {field}.",
+  "settings.system.error.stored": "The settings before it are saved.",
+  "settings.system.error.none_stored": "Nothing was saved.",
+  "settings.system.error.restart": "Restart MediaRefinery to apply them.",
 
   "settings.danger.title": "Danger zone",
   "settings.danger.body":

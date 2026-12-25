@@ -83,3 +83,40 @@ describe("System settings", () => {
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 });
+
+describe("System settings saved in part", () => {
+  it("says which settings are stored when a later one is refused, and saves again", async () => {
+    let refuse = true;
+    const fetchMock = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+      if ((init?.method ?? "GET") === "GET") return new Response("{}", { status: 200 });
+      const bad = refuse && String(url).endsWith("trusted_proxies");
+      return new Response(
+        JSON.stringify(bad ? { detail: "trusted_proxies must be a text" } : { restart_required: true }),
+        { status: bad ? 422 : 200 },
+      );
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<SystemSettingsPanel />);
+    const save = await screen.findByRole("button", { name: "Save system settings" });
+    await userEvent.click(save);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Trusted proxy IPs (comma-separated) must be a text. The settings before it are saved. Restart MediaRefinery to apply them.",
+    );
+    expect(fetchMock.mock.calls.filter(([, init]) => init?.method === "PATCH")).toHaveLength(3);
+
+    refuse = false;
+    await userEvent.click(save);
+    expect(await screen.findByRole("status")).toHaveTextContent(/^Saved\./);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("says that nothing was saved when the first setting fails", async () => {
+    mockServer(200, {}, { status: 500, body: {} });
+    render(<SystemSettingsPanel />);
+    await userEvent.click(await screen.findByRole("button", { name: "Save system settings" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Could not save Immich base URL. Nothing was saved.",
+    );
+  });
+});

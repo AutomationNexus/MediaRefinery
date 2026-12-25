@@ -40,12 +40,15 @@ const FIELD_LABELS: Record<string, string> = {
 };
 
 // The server names the setting by its key; show the label of the field.
-function refusedText(key: string, detail: string): string {
+function failedText(key: string, err: unknown): string {
   const field = t(FIELD_LABELS[key] ?? key);
-  const reason = detail.startsWith(`${key} `)
-    ? `${field} ${detail.slice(key.length + 1)}`
-    : `${field}: ${detail}`;
-  return t("settings.system.error.refused", { reason });
+  if (!(err instanceof ApiError && err.status === 422)) {
+    return t("settings.system.error.field", { field });
+  }
+  const reason = err.message.startsWith(`${key} `)
+    ? `${field} ${err.message.slice(key.length + 1)}`
+    : `${field}: ${err.message}`;
+  return `${reason}.`;
 }
 
 export default function SystemSettingsPanel() {
@@ -113,6 +116,8 @@ export default function SystemSettingsPanel() {
     setError(null);
     setSavedText(null);
     let key = "";
+    let stored = 0;
+    let restart = false;
     try {
       const patches: Array<[string, unknown]> = [
         ["immich_base_url", form.immich_base_url],
@@ -130,19 +135,20 @@ export default function SystemSettingsPanel() {
         ["ocr.enabled", form.ocr?.enabled ?? true],
         ["ocr.max_inputs", form.ocr?.max_inputs ?? 4],
       ];
-      let restart = false;
       for (const [name, value] of patches) {
         key = name;
         const saved = await patchSystemConfig(name, value);
         restart ||= saved.restartRequired;
+        stored += 1;
       }
       setSavedText(t(restart ? "settings.system.saved_restart" : "settings.saved"));
     } catch (err) {
-      setError(
-        err instanceof ApiError && err.status === 422
-          ? refusedText(key, err.message)
-          : t("settings.system.error.save"),
-      );
+      const parts = [
+        failedText(key, err),
+        t(stored > 0 ? "settings.system.error.stored" : "settings.system.error.none_stored"),
+      ];
+      if (restart) parts.push(t("settings.system.error.restart"));
+      setError(parts.join(" "));
     } finally {
       setSaving(false);
     }
