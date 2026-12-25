@@ -225,3 +225,36 @@ def test_in_memory_store_works():
 def test_connection_uses_row_factory(store):
     """Test connection uses row factory."""
     assert store._conn.row_factory is sqlite3.Row
+
+
+def test_database_from_newer_release_is_refused_and_unchanged(tmp_path):
+    """A schema newer than this release stops the start and is left as it is."""
+    path = tmp_path / "state.db"
+    newer = SERVICE_SCHEMA_VERSION + 1
+    conn = sqlite3.connect(path)
+    conn.execute("CREATE TABLE from_the_future (id INTEGER PRIMARY KEY)")
+    conn.execute(f"PRAGMA user_version = {newer}")
+    conn.commit()
+    conn.close()
+    before = path.read_bytes()
+
+    db = StateStore(path)
+    try:
+        with pytest.raises(RuntimeError, match=f"schema version {newer}.*newer release"):
+            db.initialize()
+    finally:
+        db.close()
+
+    assert path.read_bytes() == before
+
+
+def test_database_from_older_release_is_upgraded(tmp_path):
+    """A lower schema version is brought to the current one."""
+    path = tmp_path / "state.db"
+    conn = sqlite3.connect(path)
+    conn.execute("PRAGMA user_version = 5")
+    conn.commit()
+    conn.close()
+
+    with StateStore(path) as db:
+        assert db.schema_version() == SERVICE_SCHEMA_VERSION

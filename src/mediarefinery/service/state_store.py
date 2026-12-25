@@ -304,14 +304,16 @@ class StateStore:
         -------
         None
         """
+        version = self.schema_version()
+        if version > SERVICE_SCHEMA_VERSION:
+            raise RuntimeError(
+                f"{self.path} has schema version {version}, but this release "
+                f"supports up to {SERVICE_SCHEMA_VERSION}. It was written by a "
+                "newer release and has not been changed. Install that release "
+                "again, or restore a backup made before the upgrade."
+            )
         self._conn.executescript(SERVICE_SCHEMA_SQL)
         self._ensure_model_registry_v5_columns()
-        version = self.schema_version()
-        if version != SERVICE_SCHEMA_VERSION:
-            raise RuntimeError(
-                f"service state schema version {version} does not match "
-                f"{SERVICE_SCHEMA_VERSION}"
-            )
         self._conn.commit()
 
     def schema_version(self) -> int:
