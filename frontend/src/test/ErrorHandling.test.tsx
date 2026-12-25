@@ -359,7 +359,7 @@ describe("Start page that cannot be loaded", () => {
   it("says so in words", async () => {
     answering({ "GET /api/me": { status: 502 } });
     render(<App />);
-    expect(await screen.findByRole("alert")).toHaveTextContent(/could not be reached/);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/page could not be loaded/);
     expect(screen.queryByText(/me failed/)).not.toBeInTheDocument();
   });
 });

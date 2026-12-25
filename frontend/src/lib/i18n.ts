@@ -25,7 +25,7 @@ const en: Record<string, string> = {
   "app.logout_failed":
     "Could not sign out. You are still signed in. Try again.",
   "app.error.load":
-    "The page could not be loaded because MediaRefinery or Immich could not be reached. Try again in a moment.",
+    "The page could not be loaded: MediaRefinery or Immich did not answer as expected. Try again in a moment.",
   "app.no_model": "No model is installed yet. Ask your administrator to install one.",
   "dialog.cancel": "Cancel",
 
