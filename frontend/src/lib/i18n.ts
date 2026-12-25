@@ -24,10 +24,30 @@ const en: Record<string, string> = {
   "app.retry": "Try again",
   "app.logout_failed":
     "Could not sign out. You are still signed in. Try again.",
+  "app.error.load":
+    "The page could not be loaded because MediaRefinery or Immich could not be reached. Try again in a moment.",
   "app.no_model": "No model is installed yet. Ask your administrator to install one.",
   "dialog.cancel": "Cancel",
 
   "scan.error.add_model": "Add a model in the Models tab of the dashboard (admin only).",
+  "scan.error.no_model":
+    "No model is installed yet.",
+  "scan.error.running":
+    "A scan is already running. Wait until it has finished.",
+  "scan.error.quota":
+    "The daily limit for scans is reached. Try again later.",
+  "scan.error.not_configured":
+    "This server is not set up to run scans. Ask your administrator.",
+  "scan.error.stopping":
+    "MediaRefinery is stopping. Try again in a moment.",
+  "scan.error.csrf":
+    "Your sign-in could not be checked. Reload the page and try again.",
+  "scan.error.immich":
+    "Immich could not be reached. Try again in a moment.",
+  "scan.error.api_key":
+    "An Immich API key is needed. Add one in the settings.",
+  "scan.error.other":
+    "The scan could not be started. Try again. If it fails again, ask your administrator.",
   "scan.error.unreachable": "Could not reach the MediaRefinery service.",
 
   "wizard.title": "Set up MediaRefinery",
@@ -210,6 +230,46 @@ const en: Record<string, string> = {
   "runs.detail.outcome.dry": "only recorded",
   "runs.detail.outcome.undone":
     "undone",
+  "runs.detail.code.destructive_action_unsupported":
+    "Deleting is not supported.",
+  "runs.detail.code.unsupported_action":
+    "This action is not supported.",
+  "runs.detail.code.live_actions_not_enabled":
+    "Changes in Immich are not enabled.",
+  "runs.detail.code.missing_asset_id":
+    "The asset has no ID.",
+  "runs.detail.code.review_album_name_missing":
+    "No review album name is set.",
+  "runs.detail.code.review_album_missing":
+    "The review album was not found.",
+  "runs.detail.code.album_action_failed":
+    "The asset could not be added to the album.",
+  "runs.detail.code.tag_unsupported":
+    "Tags are not supported.",
+  "runs.detail.code.tag_name_missing":
+    "No tag name is set.",
+  "runs.detail.code.tag_missing":
+    "The tag was not found.",
+  "runs.detail.code.tag_action_failed":
+    "The tag could not be added.",
+  "runs.detail.code.archive_disabled":
+    "Archiving is switched off.",
+  "runs.detail.code.archive_unsupported":
+    "Archiving is not supported.",
+  "runs.detail.code.archive_action_failed":
+    "The asset could not be archived.",
+  "runs.detail.code.locked_folder_unsupported":
+    "The Locked Folder is not supported.",
+  "runs.detail.code.locked_folder_action_failed":
+    "The asset could not be moved to the Locked Folder.",
+  "runs.detail.code.unknown_category":
+    "The category is not known.",
+  "runs.detail.code.missing_policy":
+    "No policy is set for this category.",
+  "runs.detail.code.invalid_policy":
+    "The policy for this category is not valid.",
+  "runs.detail.code.other":
+    "The action did not work.",
   "runs.detail.empty": "This run recorded no actions.",
   "runs.detail.error.auth_failed":
     "Immich did not accept the API key. Store a new key in the settings. With auto-scan (Settings tab) switched on, your next upload to Immich starts a new scan.",

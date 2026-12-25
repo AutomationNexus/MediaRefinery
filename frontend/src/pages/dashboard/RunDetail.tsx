@@ -18,6 +18,14 @@ function runErrorText(summaryJson: string | null): string | null {
   return text === key ? t("runs.detail.error.unknown", { code }) : text;
 }
 
+function actionErrorText(code: string | null): string {
+  // An undone action keeps a code, but it is not an error.
+  if (!code || code === "reverted") return "";
+  const key = `runs.detail.code.${code}`;
+  const text = t(key);
+  return text === key ? t("runs.detail.code.other") : text;
+}
+
 interface Props {
   runId: number;
   onBack: () => void;
@@ -98,8 +106,8 @@ export default function RunDetail({ runId, onBack }: Props) {
                       ? t("runs.detail.outcome.ok")
                       : t("runs.detail.outcome.fail")}
                 </td>
-                <td className="font-mono text-xs text-red-700 dark:text-red-400">
-                  {action.error_code === "reverted" ? "" : (action.error_code ?? "")}
+                <td className="text-xs text-red-700 dark:text-red-400">
+                  {actionErrorText(action.error_code)}
                 </td>
               </tr>
             ))}

@@ -73,7 +73,7 @@ export default function App() {
         setSnapshot({ bootstrap, me: null, models: [], apiKeyStatus: NO_API_KEYS });
         return false;
       }
-      setError((err as Error).message);
+      setError(t("app.error.load"));
     }
   }, []);
 

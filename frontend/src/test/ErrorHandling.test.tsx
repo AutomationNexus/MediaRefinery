@@ -204,8 +204,8 @@ describe("Errors in dialogs", () => {
 
 describe("Scan start errors", () => {
   it.each([
-    ["no model installed", /no model installed.*Add a model in the Models tab/i],
-    ["scan already running", /^scan already running$/],
+    ["no model installed", /No model is installed yet.*Add a model in the Models tab/],
+    ["scan already running", /^A scan is already running\./],
   ])("shows the server's reason: %s", async (detail, expected) => {
     mockServer({
       "GET /api/me/categories": {
@@ -352,5 +352,14 @@ describe("Ended session notice", () => {
     expect(await screen.findByText(/session has ended/)).toHaveTextContent(
       /Unsaved changes are lost/,
     );
+  });
+});
+
+describe("Start page that cannot be loaded", () => {
+  it("says so in words", async () => {
+    answering({ "GET /api/me": { status: 502 } });
+    render(<App />);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/could not be reached/);
+    expect(screen.queryByText(/me failed/)).not.toBeInTheDocument();
   });
 });

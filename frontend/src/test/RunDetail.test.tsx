@@ -84,3 +84,14 @@ describe("Run detail after an undo", () => {
     expect(screen.queryByText(/reverted|failed/)).not.toBeInTheDocument();
   });
 });
+
+describe("Run detail action errors", () => {
+  it.each([
+    ["tag_action_failed", "The tag could not be added."],
+    ["something_new", "The action did not work."],
+  ])("puts %s into words", async (error_code, text) => {
+    renderRun(null, [{ action_name: "add_tag", asset_id: "a1", success: false, error_code }]);
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(screen.queryByText(error_code)).not.toBeInTheDocument();
+  });
+});
