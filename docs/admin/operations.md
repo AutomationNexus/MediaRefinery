@@ -16,7 +16,7 @@ This runbook covers day-to-day operation of the MediaRefinery service. For first
 
 ## System configuration
 
-Deployment knobs (Immich URL, base URL, demo mode, sampling, OCR, rate limits) live in `config.db`. See [configuration.md](configuration.md#system-settings-configdb). Edit via the dashboard admin UI or `PATCH /api/admin/config/{key_path}`.
+Deployment knobs (Immich URL, base URL, demo mode, sampling, OCR, rate limits) live in `config.db`. See [configuration.md](configuration.md#system-settings-configdb). An admin edits them in the dashboard or with `PATCH /api/admin/config/{key_path}`; demo mode and the ffmpeg path can only be changed on the server. Restart the service after a change.
 
 ## Local Service
 
@@ -33,7 +33,7 @@ Demo mode: set `system.demo_mode` true in `config.db` before starting (see [conf
 ```bash
 docker compose -f templates/docker-compose.example.yml up -d --build
 curl --fail http://127.0.0.1:8765/api/health
-# configure system.immich_base_url / system.base_url via dashboard or admin API
+# set system.immich_base_url / system.base_url, then restart; see configuration.md
 ```
 
 Notes:

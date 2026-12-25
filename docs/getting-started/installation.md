@@ -28,7 +28,7 @@ docker run --rm \
   ghcr.io/automationnexus/mediarefinery:latest
 ```
 
-Open `http://localhost:8765`. On first boot the service seeds `config.db` with defaults and creates `/data/master.key` if needed. Sign in as admin, then set **Immich URL** and **public base URL** in system settings (or use the API below).
+Open `http://localhost:8765`. On first boot the service seeds `config.db` with defaults and creates `/data/master.key` if needed. If Immich is not at the default address `http://immich:2283`, set the Immich URL on the server first (see below), because sign-in needs it. Then sign in as admin, set the **public base URL** in system settings, and restart the container.
 
 ## Docker Compose
 
@@ -39,13 +39,19 @@ docker compose -f templates/docker-compose.example.yml up -d --build
 docker compose -f templates/docker-compose.example.yml logs -f mediarefinery
 ```
 
-After the container is healthy, configure Immich URL and base URL via the dashboard or:
+After the container is healthy, set the Immich URL and restart:
 
 ```bash
-curl -X PATCH http://127.0.0.1:8765/api/admin/config/immich_base_url \
-  -H "Content-Type: application/json" \
-  -d '{"value":"https://immich.example.com"}'
+docker compose -f templates/docker-compose.example.yml exec mediarefinery python -c "
+from pathlib import Path
+from mediarefinery.settings.load import ensure_config_db_seeded
+repo = ensure_config_db_seeded(Path('/data'))
+repo.upsert('system.immich_base_url', 'https://immich.example.com')
+"
+docker compose -f templates/docker-compose.example.yml restart mediarefinery
 ```
+
+An admin can change the other system settings in the dashboard. Every change needs a restart, see [configuration.md](../admin/configuration.md#system-settings-configdb).
 
 Check health:
 
@@ -107,7 +113,7 @@ repo.upsert('system.immich_base_url', 'http://demo.invalid')
 "
 ```
 
-Or set `system.demo_mode: true` in YAML and run `mediarefinery config import-yaml`.
+Restart the service afterwards. Demo mode cannot be switched over the web.
 
 ## Reverse Proxy
 

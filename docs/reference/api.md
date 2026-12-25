@@ -104,6 +104,13 @@ Event edits only affect MediaRefinery state. They do not change Immich albums, p
 | `POST` | `/api/models/adult-subtype-profile` | Registers a local adult subtype profile. Admin and CSRF required. |
 | `DELETE` | `/api/models/{registry_id}` | Uninstalls a model. Admin and CSRF required. |
 
+### System Settings
+
+| Method | Path | Description |
+|--------|------|-------------|
+| `GET` | `/api/admin/config` | Gets the system settings. Admin required. |
+| `PATCH` | `/api/admin/config/{key_path}` | Stores one system setting from the body `{"value": ...}`. Admin and CSRF required. The answer has `restart_required`: the running service keeps the old value until a restart. An unknown or protected key and a wrong type answer 422. |
+
 ### Audit
 
 | Method | Path | Description |
@@ -138,4 +145,5 @@ Common status codes:
 | `403` | Non-admin user attempted an admin operation or CSRF failed. |
 | `404` | Requested user-scoped resource was not found. |
 | `409` | Operation conflicts with current state, such as missing API key or non-installable model. |
+| `422` | A field or a setting is missing, unknown, or has a wrong value. |
 | `502` | Upstream Immich or model download failure. |

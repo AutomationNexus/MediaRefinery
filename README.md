@@ -44,7 +44,7 @@ docker run --rm \
   ghcr.io/automationnexus/mediarefinery:latest
 ```
 
-Open `http://localhost:8765`, complete the setup wizard, then set **Immich URL** and **public base URL** in system settings (`config.db` is seeded on first boot under `/data/databases/`).
+Open `http://localhost:8765`, complete the setup wizard, then set **Immich URL** and **public base URL** in system settings and restart the container (`config.db` is seeded on first boot under `/data/databases/`). If Immich is not at `http://immich:2283`, set its URL before the first sign-in, see [installation](docs/getting-started/installation.md#docker-compose).
 
 For a Compose-based local setup:
 

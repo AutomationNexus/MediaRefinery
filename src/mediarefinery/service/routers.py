@@ -1930,11 +1930,15 @@ def build_admin_config_router() -> APIRouter:
     router = APIRouter(prefix="/admin/config", tags=["admin-config"])
 
     @router.get("")
-    def get_system_config(request: Request) -> dict:
+    def get_system_config(
+        request: Request,
+        user_id: Annotated[str, Depends(require_admin)],
+    ) -> dict:
+        del user_id
         nested = getattr(request.app.state, "system_config_nested", None) or {}
         return nested.get("system") or {}
 
-    @router.patch("/{key_path:path}")
+    @router.patch("/{key_path:path}", dependencies=[Depends(require_csrf)])
     def patch_system_config(
         key_path: str,
         body: dict,
@@ -1942,14 +1946,21 @@ def build_admin_config_router() -> APIRouter:
         user_id: Annotated[str, Depends(require_admin)],
     ) -> dict:
         del user_id
+        from mediarefinery.settings.editable import check_editable_setting
         from mediarefinery.settings.load import ensure_config_db_seeded
 
-        data_dir = request.app.state.config.data_dir
-        repo = ensure_config_db_seeded(data_dir)
         value = body.get("value")
+        try:
+            check_editable_setting(key_path, value)
+        except ValueError as exc:
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
+            ) from exc
+        repo = ensure_config_db_seeded(request.app.state.config.data_dir)
         repo.upsert(f"system.{key_path}", value)
         request.app.state.system_config_nested = repo.get_nested()
-        return {"key": key_path, "value": value}
+        # The running service keeps the settings it read at start.
+        return {"key": key_path, "value": value, "restart_required": True}
 
     return router
 
