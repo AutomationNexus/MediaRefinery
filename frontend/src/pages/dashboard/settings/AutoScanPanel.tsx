@@ -57,7 +57,8 @@ export default function AutoScanPanel() {
     return null;
   }
 
-  // The server switches polling off itself for these two reasons.
+  // The server switches polling off itself for these two reasons. Its answer
+  // does not say who switched it off, so the key text holds either way.
   const pausedHint = settings.enabled
     ? null
     : settings.last_error_code === "upstream_session_expired"

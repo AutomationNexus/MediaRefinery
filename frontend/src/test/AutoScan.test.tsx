@@ -171,11 +171,18 @@ describe("AutoScanPanel poll errors", () => {
     expect(await screen.findByText(expected)).toBeInTheDocument();
   });
 
+  it("shows no paused hint while auto-scan is on", async () => {
+    setupFetchMock({ get: { ...failed("api_key_rejected"), enabled: true } });
+    render(<AutoScanPanel />);
+    expect(await screen.findByText(/Store a new one under/)).toBeInTheDocument();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
   it("says how to resume after Immich rejected the key", async () => {
     setupFetchMock({ get: failed("api_key_rejected") });
     render(<AutoScanPanel />);
     expect(await screen.findByRole("status")).toHaveTextContent(
-      /switched off.*Store a new key.*enable auto-scan again/,
+      /Auto-scan is off.*Store a new key.*if you have not done so since.*enable auto-scan again/,
     );
   });
 });

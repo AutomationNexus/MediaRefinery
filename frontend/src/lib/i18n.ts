@@ -362,7 +362,7 @@ const en: Record<string, string> = {
   "settings.auto_scan.disabled_by_server":
     "Polling was paused because Immich rejected the saved session (you may need to sign in again to refresh it). Re-enable below to resume.",
   "settings.auto_scan.disabled_key_rejected":
-    "Auto-scan is switched off because Immich rejected the stored API key. Store a new key under “Immich API key” on this page, then enable auto-scan again.",
+    "Auto-scan is off, and Immich rejected the stored API key at the last poll. Store a new key under “Immich API key” on this page if you have not done so since, then enable auto-scan again.",
   "settings.auto_scan.error_code.api_key_required":
     "No Immich API key is stored. Add one under “Immich API key” on this page.",
   "settings.auto_scan.error_code.api_key_rejected":
