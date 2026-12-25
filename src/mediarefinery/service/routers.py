@@ -262,15 +262,17 @@ def build_auth_router() -> APIRouter:
         # First-user-becomes-admin bootstrap: if no admin exists yet,
         # promote this login to admin regardless of Immich isAdmin.
         # Subsequent logins inherit Immich isAdmin.
-        promote_first_admin = state.admin_count() == 0
-        state.upsert_user(
-            user_id=result.user_id,
-            email=result.email,
-            name=result.name,
-            is_admin=result.is_admin or promote_first_admin,
-        )
+        with state.write_transaction():
+            promote_first_admin = state.admin_count() == 0
+            state.upsert_user(
+                user_id=result.user_id,
+                email=result.email,
+                name=result.name,
+                is_admin=result.is_admin or promote_first_admin,
+            )
+            if promote_first_admin and not result.is_admin:
+                state.promote_to_admin(result.user_id)
         if promote_first_admin and not result.is_admin:
-            state.promote_to_admin(result.user_id)
             log.info(
                 "first user promoted to admin",
                 extra={"event": "bootstrap.first_admin", "user_id": result.user_id},
@@ -716,6 +718,7 @@ def build_me_config_router() -> APIRouter:
             if int(row["run_id"]) == body.run_id
             and row["action_name"] == "move_to_locked_folder"
             and row["success"] == 1
+            and not row["dry_run"]
         ]
         if not locked_asset_ids:
             raise HTTPException(
@@ -788,10 +791,8 @@ def build_scans_router() -> APIRouter:
         user_id: Annotated[str, Depends(get_current_user)],
         state: Annotated[StateStore, Depends(get_state)],
     ) -> ScanResponse:
-        # When an active model is registered we run the real pipeline;
-        # with no model installed we keep the synthetic runner so
-        # contributors and CI can drive the multi-tenant invariants
-        # without a model on disk.
+        # A scan needs an active model. The stand-in scan stores invented
+        # assets, so only demo mode and tests allow it.
         """Create scan.
 
         Parameters
@@ -825,11 +826,19 @@ def build_scans_router() -> APIRouter:
                     user_id=user_id,
                     factories=runner_factories,
                 )
-            else:
+            elif getattr(request.app.state, "allow_stand_in_scan", False):
                 submitted = _scheduler.submit_scan(
-                    store=state, user_id=user_id
+                    store=state,
+                    user_id=user_id,
+                    runner=_scheduler.synthetic_runner,
                 )
+            else:
+                raise _scheduler.ScanRejected("no_active_model")
         except _scheduler.ScanRejected as exc:
+            if exc.reason == "no_active_model":
+                raise HTTPException(
+                    status.HTTP_409_CONFLICT, detail="no model installed"
+                ) from exc
             if exc.reason == "concurrency_cap":
                 raise HTTPException(
                     status.HTTP_409_CONFLICT, detail="scan already running"
@@ -896,6 +905,7 @@ def build_scans_router() -> APIRouter:
             {
                 "action_name": action["action_name"],
                 "asset_id": action["asset_id"],
+                "dry_run": bool(action["dry_run"]),
                 "success": None if action["success"] is None else bool(action["success"]),
                 "error_code": action["error_code"],
             }
@@ -1920,11 +1930,15 @@ def build_admin_config_router() -> APIRouter:
     router = APIRouter(prefix="/admin/config", tags=["admin-config"])
 
     @router.get("")
-    def get_system_config(request: Request) -> dict:
+    def get_system_config(
+        request: Request,
+        user_id: Annotated[str, Depends(require_admin)],
+    ) -> dict:
+        del user_id
         nested = getattr(request.app.state, "system_config_nested", None) or {}
         return nested.get("system") or {}
 
-    @router.patch("/{key_path:path}")
+    @router.patch("/{key_path:path}", dependencies=[Depends(require_csrf)])
     def patch_system_config(
         key_path: str,
         body: dict,
@@ -1932,14 +1946,21 @@ def build_admin_config_router() -> APIRouter:
         user_id: Annotated[str, Depends(require_admin)],
     ) -> dict:
         del user_id
+        from mediarefinery.settings.editable import check_editable_setting
         from mediarefinery.settings.load import ensure_config_db_seeded
 
-        data_dir = request.app.state.config.data_dir
-        repo = ensure_config_db_seeded(data_dir)
         value = body.get("value")
+        try:
+            check_editable_setting(key_path, value)
+        except ValueError as exc:
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
+            ) from exc
+        repo = ensure_config_db_seeded(request.app.state.config.data_dir)
         repo.upsert(f"system.{key_path}", value)
         request.app.state.system_config_nested = repo.get_nested()
-        return {"key": key_path, "value": value}
+        # The running service keeps the settings it read at start.
+        return {"key": key_path, "value": value, "restart_required": True}
 
     return router
 

@@ -19,7 +19,7 @@ Endpoint shapes were recorded against Immich `2.7.5` on 2026-04-30 and smoke-che
 | `GET /api/users/me` | Session revalidation | Bearer | 401 invalidates the MediaRefinery session. |
 | `GET /api/server/version` | Readiness compatibility | none/client | Expected to report parseable `major`, `minor`, and `patch` fields. |
 | `GET /api/server/about` | Readiness compatibility | none/client | Expected to report a parseable `version` when public; `401`/`403` is accepted when `server/version` reports a supported version. Other failures are degraded with an actionable reason. |
-| `POST /api/search/metadata` | Asset listing, enriched metadata, and auto-scan polling | Bearer or API key depending on path | Used with pagination. Scans request `withExif=true`, `withPeople=true`, and `withStacked=true`; auto-scan uses `takenAfter`. |
+| `POST /api/search/metadata` | Asset listing, enriched metadata, and auto-scan polling | Bearer or API key depending on path | Used with pagination. Scans request `withExif=true`, `withPeople=true`, and `withStacked=true`; auto-scan uses the API key and `createdAfter`. |
 | `POST /api/search/smart` | Dashboard semantic search | Bearer | Called only for `search_mode=semantic` with `query`, `page`, `size`, `withDeleted=false`, `withExif=true`, `withPeople=true`, and `withStacked=true`. Requires Immich Smart Search/ML to be available. MediaRefinery only returns matching rows already visible to the signed-in user. |
 | `GET /api/assets/{id}/thumbnail` | Preview proxy | Bearer | Preview bytes are streamed, not persisted. |
 | `GET /api/assets/{id}/original` | Opt-in video/GIF frame sampling, including OCR over sampled frames | API key | Used only when `system.media_sampling.enabled` is true in `config.db`. Originals are streamed to temp files with byte/duration/frame limits, sampled with ffmpeg, and deleted after analysis. Requires `asset.download` on Immich versions that enforce scoped API-key permissions. |
@@ -77,11 +77,12 @@ Dashboard semantic search uses the signed-in user's bearer session rather than a
 Immich `2.7.5` does not expose outbound webhooks for newly uploaded assets. MediaRefinery uses scheduled polling instead:
 
 - `POST /api/search/metadata`
-- `takenAfter` cursor
+- the user's stored API key (needs `asset.read`)
+- `createdAfter` (upload time); Immich returns the assets of that moment too, so MediaRefinery drops the ids it has seen
 - `page` and `size`
 - up to 10 pages per tick
 
-401 disables that user's auto-scan setting. Network and 5xx failures keep the cursor unchanged.
+401 in two polls in a row disables that user's auto-scan setting. Network and 5xx failures keep the remembered upload time unchanged.
 
 ## Readiness Behavior
 

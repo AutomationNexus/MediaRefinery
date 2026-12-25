@@ -142,16 +142,16 @@ The PIN is not stored. You must enter it for each revert request.
 
 ## Auto-Scan Stops
 
-Auto-scan can pause for a user when Immich rejects the stored session.
+Auto-scan pauses for a user when Immich rejects the stored API key in two polls in a row.
 
 Fix:
 
-1. Sign out and sign in again.
-2. Open Settings.
+1. Open Settings.
+2. Store a new Immich API key.
 3. Re-enable auto-scan.
 4. Confirm the interval.
 
-The user still needs an active model and stored API key.
+The user still needs an active model. Without one, auto-scan stays on, starts no scan and shows `no_active_model`.
 
 ## Lost Master Key
 

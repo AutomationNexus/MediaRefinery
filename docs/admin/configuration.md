@@ -24,7 +24,11 @@ In containers, `/data` is the fixed data root. On first boot, `config.db` is cre
 
 ## System settings (`config.db`)
 
-Edit these from the dashboard (admin) or `PATCH /api/admin/config/{key_path}`. Restart is not required for most keys; the in-memory app state reloads on patch.
+Only an admin can read or change these over the web: in the dashboard, or with `GET /api/admin/config` and `PATCH /api/admin/config/{key_path}`. The key in the path has no `system.` prefix, for example `media_sampling.enabled`.
+
+**A change needs a restart.** The service reads the settings once at start. A change is stored at once, but the running service keeps the old value until you restart it.
+
+A wrong type or an unknown key is refused. `system.demo_mode` and `system.media_sampling.ffmpeg_path` can only be changed on the server, see [Change a setting on the server](#change-a-setting-on-the-server).
 
 | Key | Default (seed) | Description |
 |-----|----------------|-------------|
@@ -35,16 +39,30 @@ Edit these from the dashboard (admin) or `PATCH /api/admin/config/{key_path}`. R
 | `system.revalidate_interval_seconds` | `300` | Minimum interval between Immich `/users/me` checks. |
 | `system.login_rate_per_min` | `5` | Login attempts per minute per IP. |
 | `system.auto_scan_enabled` | `true` | Global auto-scan scheduler (disabled automatically in demo mode). |
-| `system.demo_mode` | `false` | Synthetic Immich data only; no real Immich connection. |
+| `system.demo_mode` | `false` | Synthetic Immich data only; no real Immich connection. Change it on the server only. |
 | `system.media_sampling.enabled` | `false` | Original video / animated GIF frame sampling. |
 | `system.media_sampling.max_original_bytes` | `262144000` | Max download size for sampling. |
 | `system.media_sampling.max_duration_seconds` | `300` | Max media duration for sampling. |
 | `system.media_sampling.max_frames` | `3` | Frames extracted per asset. |
 | `system.media_sampling.extraction_timeout_seconds` | `60` | ffmpeg timeout. |
-| `system.media_sampling.ffmpeg_path` | `ffmpeg` | ffmpeg executable. |
+| `system.media_sampling.ffmpeg_path` | `ffmpeg` | ffmpeg executable. Change it on the server only. |
 | `system.ocr.enabled` | `true` | Local OCR when a bundle is installed. |
 | `system.ocr.max_inputs` | `4` | Max preview/frame images per OCR call. |
 | `system.ocr.max_text_chars` | `20000` | Max OCR text retained per asset. |
+
+### Change a setting on the server
+
+Use this for the settings above that the web refuses, and for the Immich URL before the first sign-in. Sign-in needs Immich, so the right URL must be there first.
+
+```bash
+docker exec mediarefinery python -c "
+from pathlib import Path
+from mediarefinery.settings.load import ensure_config_db_seeded
+repo = ensure_config_db_seeded(Path('/data'))
+repo.upsert('system.immich_base_url', 'https://immich.example.com')
+"
+docker restart mediarefinery
+```
 
 ### Common use cases
 
@@ -53,11 +71,13 @@ Edit these from the dashboard (admin) or `PATCH /api/admin/config/{key_path}`. R
 1. Set `system.base_url` to `https://mediarefinery.example.com`.
 2. Set `system.immich_base_url` to your internal Immich URL.
 3. Set `system.trusted_proxies` to your reverse-proxy IPs if you rely on `X-Forwarded-For`.
+4. Restart the service.
 
 **Demo / smoke testing**
 
-1. Set `system.demo_mode` to `true`.
+1. [On the server](#change-a-setting-on-the-server), set `system.demo_mode` to `True`.
 2. Set `system.immich_base_url` to any placeholder (for example `http://demo.invalid`).
+3. Restart the service.
 
 **Migrating from legacy `MR_*` env**
 
@@ -165,12 +185,11 @@ Example:
 Auto-scan is scheduled polling because Immich does not provide outbound webhooks for new uploads. A user must have:
 
 - auto-scan enabled in Settings;
-- a valid current Immich session;
 - a stored Immich API key;
 - an active classifier model;
 - `system.auto_scan_enabled` true in `config.db`.
 
-If Immich returns 401 for a user's session, MediaRefinery pauses that user's auto-scan setting.
+Auto-scan goes on after a logout. If Immich rejects the user's API key (401) in two polls in a row, MediaRefinery pauses that user's auto-scan setting.
 
 ### Account Deletion
 
