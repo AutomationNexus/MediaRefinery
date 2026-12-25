@@ -10,7 +10,7 @@ type Status =
 
 interface Props {
   notice?: string;
-  onLoggedIn?: () => void;
+  onLoggedIn?: () => void | Promise<boolean | void>;
 }
 
 export default function LoginPage({ notice, onLoggedIn }: Props) {
@@ -30,7 +30,9 @@ export default function LoginPage({ notice, onLoggedIn }: Props) {
       // strictly necessary.
       setPassword("");
       setStatus({ kind: "success" });
-      onLoggedIn?.();
+      if ((await onLoggedIn?.()) === false) {
+        setStatus({ kind: "error", message: t("login.error.not_kept") });
+      }
     } catch (err) {
       const message =
         err instanceof ApiError

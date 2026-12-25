@@ -275,3 +275,31 @@ describe("No model", () => {
     expect(screen.queryByRole("button", { name: /install/i })).not.toBeInTheDocument();
   });
 });
+
+type Reply = Answer | (() => Answer);
+
+function answering(overrides: Record<string, Reply> = {}) {
+  const answers: Record<string, Reply> = { ...BASE, ...overrides };
+  const fetchMock = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+    const reply = answers[`${init?.method ?? "GET"} ${String(url)}`];
+    const answer = typeof reply === "function" ? reply() : reply;
+    return new Response(JSON.stringify(answer?.body ?? {}), { status: answer?.status ?? 404 });
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return answers;
+}
+
+describe("Sign-in that the browser does not keep", () => {
+  it("says to open the page under its https address", async () => {
+    answering({
+      "GET /api/me": { status: 401 },
+      "POST /api/auth/login": { status: 200 },
+    });
+    render(<App />);
+    await userEvent.type(await screen.findByLabelText("Email"), "alice@x.invalid");
+    await userEvent.type(screen.getByLabelText("Password"), "secret");
+    await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/https/);
+    expect(screen.queryByText("Signed in.")).not.toBeInTheDocument();
+  });
+});

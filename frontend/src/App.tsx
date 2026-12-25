@@ -47,6 +47,7 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [sessionEnded, setSessionEnded] = useState(false);
 
+  // Resolves to false when the server does not see a session.
   const refresh = useCallback(async () => {
     setError(null);
     let bootstrap: BootstrapStatus | null = null;
@@ -64,11 +65,12 @@ export default function App() {
       }
       setSnapshot({ bootstrap, me, models, apiKeyStatus });
       setSessionEnded(false);
+      return !bootstrap.terms_accepted || me !== null;
     } catch (err) {
       if (bootstrap !== null && err instanceof ApiError && err.status === 401) {
         // The session ended while the rest was loading.
         setSnapshot({ bootstrap, me: null, models: [], apiKeyStatus: NO_API_KEYS });
-        return;
+        return false;
       }
       setError((err as Error).message);
     }

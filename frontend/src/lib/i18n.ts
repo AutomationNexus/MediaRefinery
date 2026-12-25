@@ -15,6 +15,8 @@ const en: Record<string, string> = {
     "MediaRefinery could not reach Immich. Check the Immich URL in the server configuration.",
   "login.error.limited": "Too many attempts. Wait a minute and try again.",
   "login.error.generic": "Sign-in failed. Please try again.",
+  "login.error.not_kept":
+    "The browser did not keep the sign-in. Open this page under its https (public) address, allow cookies, and sign in again.",
   "login.success": "Signed in.",
 
   "login.session_ended": "Your session has ended. Sign in again.",
