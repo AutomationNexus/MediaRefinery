@@ -1,0 +1,4 @@
+# Build requirements, kept in step with [build-system].requires in pyproject.toml.
+# Compiled into requirements-build.txt.
+setuptools>=68
+wheel>=0.43,<1

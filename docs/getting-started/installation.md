@@ -21,14 +21,14 @@ Optional features:
 Run the published image with a persistent `/data` volume. System settings live in `config.db` inside that volume — not in `-e` flags:
 
 ```bash
-docker run --rm \
+docker run -d \
   --name mediarefinery \
   -p 8765:8765 \
   -v mediarefinery_data:/data \
   ghcr.io/automationnexus/mediarefinery:latest
 ```
 
-Open `http://localhost:8765`. On first boot the service seeds `config.db` with defaults and creates `/data/master.key` if needed. Sign in as admin, then set **Immich URL** and **public base URL** in system settings (or use the API below).
+On first boot the service seeds `config.db` with defaults and creates `/data/master.key` if needed. Go on with [Set the Immich address](#set-the-immich-address).
 
 ## Docker Compose
 
@@ -39,15 +39,18 @@ docker compose -f templates/docker-compose.example.yml up -d --build
 docker compose -f templates/docker-compose.example.yml logs -f mediarefinery
 ```
 
-After the container is healthy, configure Immich URL and base URL via the dashboard or:
+## Set the Immich address
+
+Sign-in needs Immich, so do this before the first sign-in, unless Immich really is at the default address `http://immich:2283`. The commands are the same for `docker run` and Compose. Put in your own address:
 
 ```bash
-curl -X PATCH http://127.0.0.1:8765/api/admin/config/immich_base_url \
-  -H "Content-Type: application/json" \
-  -d '{"value":"https://immich.example.com"}'
+docker exec mediarefinery python -c "from pathlib import Path; from mediarefinery.settings.load import ensure_config_db_seeded; ensure_config_db_seeded(Path('/data')).upsert('system.immich_base_url', 'https://immich.example.com')"
+docker restart mediarefinery
 ```
 
-Check health:
+Then open `http://localhost:8765` and sign in. An admin can change the other system settings in the dashboard, for example the **public base URL**. Every change there needs a restart, see [configuration.md](../admin/configuration.md#system-settings-configdb).
+
+Check health. `ready` also says whether Immich answers:
 
 ```bash
 curl --fail http://127.0.0.1:8765/api/health
@@ -62,15 +65,14 @@ image: ghcr.io/automationnexus/mediarefinery:latest
 
 ## Source Install
 
-Backend (Linux or WSL — the service expects `/data` by default):
+Backend, on Linux or WSL. The service keeps its data in `/data`, so your user must be able to write there:
 
-```powershell
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -e ".[service,onnx,ocr]"
-# Seed config.db under /data (requires writable /data or run as root in dev)
-sudo mkdir -p /data/databases
-sudo .\.venv\Scripts\python.exe -m mediarefinery.cli config import-yaml templates/config.example.yml --data-dir /data
-.\.venv\Scripts\python.exe -m uvicorn --factory mediarefinery.service.app:create_app --host 0.0.0.0 --port 8080
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -e ".[service,onnx,ocr]"
+sudo mkdir -p /data && sudo chown "$USER" /data
+.venv/bin/python -c "from pathlib import Path; from mediarefinery.settings.load import ensure_config_db_seeded; ensure_config_db_seeded(Path('/data')).upsert('system.immich_base_url', 'https://immich.example.com')"
+.venv/bin/python -m uvicorn --factory mediarefinery.service.app:create_app --host 0.0.0.0 --port 8080
 ```
 
 Frontend development server:
@@ -83,31 +85,23 @@ npm run dev
 
 The Vite dev server runs on `http://localhost:5173` and proxies `/api` to the backend on `http://localhost:8080`.
 
-To serve the production dashboard from FastAPI:
+To serve the production dashboard from FastAPI, build it and restart the backend:
 
-```powershell
+```bash
 cd frontend
 npm run build
-cd ..
-.\.venv\Scripts\python.exe -m uvicorn --factory mediarefinery.service.app:create_app --host 0.0.0.0 --port 8080
 ```
 
 ## Demo Mode
 
-Enable demo mode in `config.db` (synthetic Immich responses, no real credentials):
+Demo mode uses made-up Immich data and connects to no Immich server. Use it on a separate, empty `/data` volume:
 
 ```bash
-# After /data exists and config.db is seeded:
-python -c "
-from pathlib import Path
-from mediarefinery.settings.load import ensure_config_db_seeded
-repo = ensure_config_db_seeded(Path('/data'))
-repo.upsert('system.demo_mode', True)
-repo.upsert('system.immich_base_url', 'http://demo.invalid')
-"
+docker exec mediarefinery python -c "from pathlib import Path; from mediarefinery.settings.load import ensure_config_db_seeded; r = ensure_config_db_seeded(Path('/data')); r.upsert('system.demo_mode', True); r.upsert('system.immich_base_url', 'http://demo.invalid')"
+docker restart mediarefinery
 ```
 
-Or set `system.demo_mode: true` in YAML and run `mediarefinery config import-yaml`.
+Demo mode cannot be switched over the web.
 
 ## Reverse Proxy
 
@@ -126,7 +120,7 @@ The app sets secure cookies and HSTS when `system.base_url` starts with `https:/
 After opening the dashboard:
 
 1. Accept the setup terms.
-2. Sign in with Immich credentials (skipped in demo mode).
+2. Sign in with Immich credentials. In demo mode any email and password work.
 3. Install a classifier model from the catalog.
 4. Save an Immich API key.
 5. Start the first scan.
@@ -135,22 +129,50 @@ The first user to sign in after setup acceptance becomes the MediaRefinery admin
 
 ## Upgrading
 
-Before upgrading:
+1. Make a [cold backup](../admin/operations.md#cold-backup-recommended). It holds `/data/state.db`, `/data/databases/config.db`, and `/data/master.key` together.
+2. Replace the container. Starting the old container again would run the old image.
+3. Check `/api/health/ready`.
 
-1. Stop the service.
-2. Back up `/data/state.db`, `/data/databases/config.db`, and `/data/master.key` together.
-3. Pull or build the new image.
-4. Start the service.
-5. Check `/api/health/ready`.
+With `docker run`, remove the container and use the same `-p` and `-v` options as before:
+
+```bash
+docker pull ghcr.io/automationnexus/mediarefinery:latest &&
+docker stop mediarefinery &&
+docker rm mediarefinery &&
+docker run -d \
+  --name mediarefinery \
+  -p 8765:8765 \
+  -v mediarefinery_data:/data \
+  ghcr.io/automationnexus/mediarefinery:latest
+```
+
+With the Compose example, update your copy of the repository, then build and replace in one step:
+
+```bash
+docker compose -f templates/docker-compose.example.yml up -d --build
+```
+
+Both ways keep your data, because it is in the named volume and not in the container. A container started without `-v` for `/data` holds its data itself, and `docker rm` deletes it.
 
 Users upgrading from an older service install that used `/data/state-v2.db` should rename that file to `/data/state.db` while the service is stopped. Keep the matching `master.key`; encrypted sessions and API keys cannot be recovered without it.
 
 ## Migrating from `MR_*` environment variables
 
-If you previously configured the service via `.env`, import once into `config.db`:
+The old `MR_*` variables are not read any more. Set the values in the dashboard, or import them once from a YAML file. The import reads only these keys:
+
+```yaml
+immich:
+  base_url: https://immich.example.com
+service:
+  base_url: https://mediarefinery.example.com
+```
+
+It also reads the blocks `media_sampling` and `ocr`. Give such a block complete: a key you leave out is set to its default.
 
 ```bash
-mediarefinery config import-yaml /path/to/exported-config.yml --data-dir /data
+docker cp settings.yml mediarefinery:/tmp/settings.yml
+docker exec mediarefinery python -m mediarefinery config import-yaml /tmp/settings.yml --data-dir /data
+docker restart mediarefinery
 ```
 
 Remove retired `MR_*` app settings from Compose after import. Keep only volume mounts.

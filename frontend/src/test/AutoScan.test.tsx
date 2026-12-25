@@ -146,3 +146,43 @@ describe("AutoScanPanel", () => {
     expect(screen.getByText(/Immich session expired/)).toBeInTheDocument();
   });
 });
+
+describe("AutoScanPanel poll errors", () => {
+  const failed = (last_error_code: string) => ({
+    enabled: false,
+    interval_minutes: 30,
+    last_seen_taken_at: null,
+    last_run_at: "2026-01-01T00:00:00Z",
+    last_status: "error" as const,
+    last_error_code,
+  });
+
+  it.each([
+    ["api_key_required", /Add one under/],
+    ["api_key_rejected", /Store a new one under/],
+    ["no_active_model", /Ask your administrator to install one/],
+    ["upstream_unreachable", /next poll tries again/],
+    ["upstream_bad_request", /Immich version is supported/],
+    ["upstream_invalid_json", /check the Immich URL/],
+    ["something_new", /Unknown problem: something_new/],
+  ])("says what to do for %s", async (code, expected) => {
+    setupFetchMock({ get: failed(code) });
+    render(<AutoScanPanel />);
+    expect(await screen.findByText(expected)).toBeInTheDocument();
+  });
+
+  it("shows no paused hint while auto-scan is on", async () => {
+    setupFetchMock({ get: { ...failed("api_key_rejected"), enabled: true } });
+    render(<AutoScanPanel />);
+    expect(await screen.findByText(/Store a new one under/)).toBeInTheDocument();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
+  it("says how to resume after Immich rejected the key", async () => {
+    setupFetchMock({ get: failed("api_key_rejected") });
+    render(<AutoScanPanel />);
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      /Auto-scan is off.*Store a new key.*if you have not done so since.*enable auto-scan again/,
+    );
+  });
+});

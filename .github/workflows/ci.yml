@@ -44,7 +44,21 @@ jobs:
       security-paths: src/mediarefinery
       spa-artifact-path: src/mediarefinery/web/
       lint-paths: src tests tools
-      pip-install-cmd: 'python -m venv .venv && .venv/bin/pip install -e ".[dev,service]" -q'
+      # The image installs requirements.txt; an empty venv shows here, not first at the
+      # release build, when a package or a hash is missing.
+      pre-test-cmd: >-
+        python -m venv "$RUNNER_TEMP/image-venv" &&
+        "$RUNNER_TEMP/image-venv/bin/pip" install --require-hashes -r requirements.txt -q &&
+        "$RUNNER_TEMP/image-venv/bin/pip" check
+      # Pinned packages with hashes; the command to remake the file is in its first lines.
+      pip-install-cmd: >-
+        python -m venv .venv &&
+        .venv/bin/pip install --require-hashes -r requirements-ci.txt -q &&
+        .venv/bin/pip install --no-deps --no-build-isolation -e . -q
+      pip-audit-requirements: requirements.txt requirements-build.txt requirements-ci.txt
+      # Pillow ImageMath crash, no fixed release yet. MediaRefinery does not use ImageMath.
+      # Remove this line when a fixed Pillow is out.
+      pip-audit-ignore-vulns: GHSA-rr9w-vmjp-9cg9
       test-cmd: >-
         .venv/bin/python -m pytest -m "not playwright" --cov=mediarefinery --cov-report=term-missing:skip-covered --cov-report=json:tmp/coverage.json --cov-fail-under=90 &&
         .venv/bin/python tools/check_coverage.py --json tmp/coverage.json --minimum 90 &&
@@ -52,7 +66,9 @@ jobs:
         .venv/bin/python -m mediarefinery config validate --config templates/config.example.yml &&
         .venv/bin/python -m mediarefinery config validate --config templates/config.preset.sensitive.example.yml &&
         .venv/bin/python -m mediarefinery config validate --config tests/fixtures/config.custom-taxonomy.yml
-      e2e-pip-install-cmd: 'pip install -e ".[dev,service]" -r requirements-dev-frontend.txt'
+      e2e-pip-install-cmd: >-
+        pip install --require-hashes -r requirements-ci.txt -q &&
+        pip install --no-deps --no-build-isolation -e . -q
       # GitHub-hosted runners need `--with-deps`: the browser's OS libraries are
       # not preinstalled the way they are in the ARC runner image. (The older
       # no-deps override existed only because the ARC image narrows runner sudo.)

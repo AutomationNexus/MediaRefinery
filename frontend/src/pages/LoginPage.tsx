@@ -1,4 +1,4 @@
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { ApiError, login } from "../api/client";
 import { t } from "../lib/i18n";
 
@@ -8,36 +8,41 @@ type Status =
   | { kind: "error"; message: string }
   | { kind: "success" };
 
-export default function LoginPage() {
-  const [immichUrl, setImmichUrl] = useState("");
-  const [username, setUsername] = useState("");
+interface Props {
+  notice?: string;
+  onLoggedIn?: () => void | Promise<boolean | void>;
+}
+
+export default function LoginPage({ notice, onLoggedIn }: Props) {
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [status, setStatus] = useState<Status>({ kind: "idle" });
 
   const submitting = status.kind === "submitting";
 
+  // The page replaced the one the user was on, so take the focus to the reason.
+  const noticeRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (notice !== undefined) noticeRef.current?.focus();
+  }, [notice]);
+
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setStatus({ kind: "submitting" });
     try {
-      await login({
-        immich_url: immichUrl.trim(),
-        username: username.trim(),
-        password,
-      });
+      await login({ email: email.trim(), password });
       // Wipe the password from component state immediately on success
       // so it does not linger in React's fiber tree any longer than
       // strictly necessary.
       setPassword("");
       setStatus({ kind: "success" });
+      if ((await onLoggedIn?.()) === false) {
+        setStatus({ kind: "error", message: t("login.error.not_kept") });
+      }
     } catch (err) {
       const message =
         err instanceof ApiError
-          ? err.code === "invalid"
-            ? t("login.error.invalid")
-            : err.code === "unreachable"
-              ? t("login.error.unreachable")
-              : t("login.error.generic")
+          ? t(`login.error.${err.code}`)
           : t("login.error.generic");
       setStatus({ kind: "error", message });
     }
@@ -54,27 +59,20 @@ export default function LoginPage() {
           {t("login.title")}
         </h1>
 
-        <label className="block text-sm">
-          <span className="mb-1 block">{t("login.immich_url")}</span>
-          <input
-            type="url"
-            required
-            autoComplete="url"
-            value={immichUrl}
-            onChange={(e) => setImmichUrl(e.target.value)}
-            placeholder="https://immich.example.com"
-            className="w-full rounded border border-slate-300 bg-white px-3 py-2 dark:border-slate-600 dark:bg-slate-900"
-          />
-        </label>
+        {notice !== undefined && status.kind === "idle" && (
+          <p ref={noticeRef} tabIndex={-1} role="status" className="text-sm text-amber-800 dark:text-amber-200">
+            {notice}
+          </p>
+        )}
 
         <label className="block text-sm">
-          <span className="mb-1 block">{t("login.username")}</span>
+          <span className="mb-1 block">{t("login.email")}</span>
           <input
-            type="text"
+            type="email"
             required
             autoComplete="username"
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
             className="w-full rounded border border-slate-300 bg-white px-3 py-2 dark:border-slate-600 dark:bg-slate-900"
           />
         </label>

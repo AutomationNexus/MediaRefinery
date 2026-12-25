@@ -50,6 +50,9 @@ from .state_store import StateStore, UserScopedState
 
 log = logging.getLogger("mediarefinery.service.runner")
 
+# After this many failed requests in a row Immich counts as unavailable.
+MAX_IMMICH_ERRORS_IN_A_ROW = 20
+
 
 ImmichFactory = Callable[[str], ImmichClient]
 ClassifierFactory = Callable[[str | None], ConfiguredClassifier]
@@ -223,16 +226,37 @@ def default_factories() -> RunnerFactories:
     )
 
 
+class _ServiceStopping(Exception):
+    """Ends a scan because the service stops."""
+
+
+class _SkipAnalysedAssets:
+    """Lets the scanner skip assets already analysed with the active model."""
+
+    def __init__(self, scoped: UserScopedState, model_sha256: str | None) -> None:
+        self._scoped = scoped
+        self._model_sha256 = model_sha256
+
+    def needs_processing(self, asset: AssetRef, *, reprocess: bool) -> bool:
+        return reprocess or not self._scoped.is_asset_analysed(
+            asset_id=asset.asset_id,
+            checksum=asset.checksum,
+            model_sha256=self._model_sha256,
+        )
+
+
 def make_real_runner(
     factories: RunnerFactories | None = None,
     *,
     dry_run: bool = True,
+    skip_analysed: bool = False,
 ) -> Callable[[StateStore, str, int], None]:
     """Return a runner callable compatible with ``submit_scan(runner=...)``.
 
     ``dry_run=True`` records intended actions
     but issues no Immich writes. ``dry_run=False`` lets the executor
-    perform live mutations.
+    perform live mutations. ``skip_analysed=True`` leaves out assets that
+    have a result for the same checksum and model.
     """
     f = factories or default_factories()
 
@@ -242,6 +266,7 @@ def make_real_runner(
         processed = 0
         errors = 0
         action_count = 0
+        immich_errors_in_a_row = 0
         try:
             config = f.config_factory(scoped)
             client = f.immich_factory(user_id)
@@ -264,10 +289,16 @@ def make_real_runner(
             executor = ActionExecutor(
                 config, client, dry_run_override=dry_run
             )
-            scanner = AssetScanner(config, client)
+            scanner = AssetScanner(
+                config,
+                client,
+                _SkipAnalysedAssets(scoped, active_sha) if skip_analysed else None,
+            )
             review_queue_counts: dict[str, int] = {}
 
             for asset in scanner.iter_candidates():
+                if store.stopping.is_set():
+                    raise _ServiceStopping
                 try:
                     outcome = _classify_asset(
                         asset,
@@ -276,12 +307,33 @@ def make_real_runner(
                         classifier,
                         config,
                     )
-                except (MediaExtractionError, ClassifierError) as exc:
+                except ImmichClientError as exc:
                     errors += 1
+                    immich_errors_in_a_row += 1
+                    # No checksum: a later scan must not take it as analysed.
                     scoped.upsert_asset(
                         asset_id=asset.asset_id,
                         media_type=asset.media_type,
-                        checksum=asset.checksum,
+                    )
+                    scoped.record_error(
+                        run_id=run_id,
+                        asset_id=asset.asset_id,
+                        stage="immich",
+                        message_code=exc.error_code,
+                    )
+                    if (
+                        exc.error_code == "auth_failed"
+                        or immich_errors_in_a_row >= MAX_IMMICH_ERRORS_IN_A_ROW
+                    ):
+                        raise
+                    continue
+                except (MediaExtractionError, ClassifierError) as exc:
+                    errors += 1
+                    immich_errors_in_a_row = 0
+                    # No checksum: a later scan must not take it as analysed.
+                    scoped.upsert_asset(
+                        asset_id=asset.asset_id,
+                        media_type=asset.media_type,
                     )
                     scoped.record_error(
                         run_id=run_id,
@@ -294,6 +346,7 @@ def make_real_runner(
                     )
                     continue
 
+                immich_errors_in_a_row = 0
                 scoped.upsert_asset(
                     asset_id=asset.asset_id,
                     media_type=asset.media_type,
@@ -395,6 +448,7 @@ def make_real_runner(
                 summary_json=json.dumps(
                     {
                         "processed": processed,
+                        "skipped": scanner.skipped_count,
                         "errors": errors,
                         "actions": action_count,
                         "dry_run": dry_run,
@@ -404,15 +458,50 @@ def make_real_runner(
                     sort_keys=True,
                 ),
             )
-        except Exception:
-            log.exception(
-                "real scan runner failed",
-                extra={"user_id": user_id, "run_id": run_id},
-            )
+        except Exception as exc:
+            stopping = store.stopping.is_set()
+            if stopping:
+                log.info(
+                    "scan stopped with the service",
+                    extra={"user_id": user_id, "run_id": run_id},
+                )
+                run = scoped.get_run(run_id)
+                if run is None or run["status"] != "running":
+                    return
+            else:
+                log.exception(
+                    "real scan runner failed",
+                    extra={"user_id": user_id, "run_id": run_id},
+                )
             scoped.write_audit(action="scan.failed", run_id=run_id)
-            scoped.finish_run(run_id, status="failed")
+            scoped.finish_run(
+                run_id,
+                status="failed",
+                summary_json=json.dumps(
+                    {
+                        "processed": processed,
+                        "errors": errors,
+                        "actions": action_count,
+                        "dry_run": dry_run,
+                        "model_sha256": active_sha,
+                        "error_code": "interrupted"
+                        if stopping
+                        else _run_error_code(exc),
+                    },
+                    sort_keys=True,
+                ),
+            )
 
     return _runner
+
+
+def _run_error_code(exc: Exception) -> str:
+    """Return the short code a failed run keeps in its summary."""
+    if isinstance(exc, ImmichClientError):
+        if exc.error_code in {"auth_failed", "missing_api_key", "missing_base_url"}:
+            return f"immich_{exc.error_code}"
+        return "immich_unavailable"
+    return getattr(exc, "run_error_code", "internal_error")
 
 
 def _classify_asset(
@@ -978,6 +1067,7 @@ def submit_real_scan(
     factories: RunnerFactories | None = None,
     daily_quota: int | None = None,
     dry_run: bool = True,
+    skip_analysed: bool = False,
 ) -> SubmittedScan:
     """Enqueue a real-pipeline scan when an active model is registered.
 
@@ -987,7 +1077,9 @@ def submit_real_scan(
     """
     if store.active_model_sha256() is None:
         raise ScanRejected("no_active_model")
-    runner = make_real_runner(factories, dry_run=dry_run)
+    runner = make_real_runner(
+        factories, dry_run=dry_run, skip_analysed=skip_analysed
+    )
     kwargs: dict[str, Any] = {"store": store, "user_id": user_id, "runner": runner}
     if daily_quota is not None:
         kwargs["daily_quota"] = daily_quota

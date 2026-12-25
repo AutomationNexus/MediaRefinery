@@ -1,6 +1,7 @@
 """Onnx backend for MediaRefinery."""
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 from io import BytesIO
@@ -13,7 +14,10 @@ from .classifier import (
     ClassifierInput,
     RawModelOutput,
 )
-from .config import ClassifierProfile
+from .config import OUTPUT_KIND_LOGITS, ClassifierProfile
+
+# Rounding in a model can put a probability a little outside 0 to 1.
+_PROBABILITY_TOLERANCE = 1e-3
 
 
 @dataclass(frozen=True)
@@ -119,7 +123,10 @@ class OnnxClassifierBackend:
             batch_size=len(inputs),
         )
         return [
-            _raw_output_from_scores(classifier_input.asset_id, scores)
+            _raw_output_from_scores(
+                classifier_input.asset_id,
+                _probabilities(scores, output_kind=self.profile.output_kind),
+            )
             for classifier_input, scores in zip(inputs, score_rows, strict=True)
         ]
 
@@ -236,6 +243,36 @@ def _score_rows(
             {label: float(score) for label, score in zip(labels, scores, strict=True)}
         )
     return score_rows
+
+
+def _probabilities(scores: dict[str, float], *, output_kind: str) -> dict[str, float]:
+    """Return the scores as values between 0 and 1.
+
+    Raw scores (``logits``) are scaled with softmax, a single one with the
+    sigmoid function. Probabilities stay as they are. A row that is declared as
+    probabilities but holds values outside 0 to 1 is raw as well, for example
+    from a registered model without the field.
+    """
+    values = list(scores.values())
+    if not all(math.isfinite(value) for value in values):
+        raise ClassifierError("onnx output holds a value that is not a number")
+    in_range = all(
+        -_PROBABILITY_TOLERANCE <= value <= 1.0 + _PROBABILITY_TOLERANCE
+        for value in values
+    )
+    if output_kind != OUTPUT_KIND_LOGITS and in_range:
+        return {label: min(1.0, max(0.0, value)) for label, value in scores.items()}
+    highest = max(values)
+    if len(values) == 1:
+        # Softmax over one value is always 1. Two branches, so exp never overflows.
+        small = math.exp(-abs(highest))
+        score = (1.0 if highest >= 0 else small) / (1.0 + small)
+        return dict.fromkeys(scores, score)
+    weights = [math.exp(value - highest) for value in values]
+    total = math.fsum(weights)
+    return {
+        label: weight / total for label, weight in zip(scores, weights, strict=True)
+    }
 
 
 def _raw_output_from_scores(asset_id: str, scores: dict[str, float]) -> RawModelOutput:

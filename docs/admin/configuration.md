@@ -5,7 +5,7 @@ MediaRefinery has two configuration layers:
 - **System settings** in SQLite (`/data/databases/config.db`) — Immich URL, public base URL, trusted proxies, demo mode, auto-scan, media sampling, OCR, and session rate limits;
 - **Per-user settings** in SQLite (`/data/state.db`) — categories, policies, API keys, and auto-scan preferences.
 
-The encryption master key lives at `/data/master.key` (created on first boot). Operators do not set application behaviour via environment variables. Use the dashboard (admin system settings) or the one-shot YAML import CLI. Compose files only need volumes and ports.
+The encryption master key lives at `/data/master.key` (created on first boot). Operators do not set application behaviour via environment variables. Use the dashboard (admin system settings), or change a setting on the server. Compose files only need volumes and ports.
 
 Do not commit `.env`, API keys, SQLite files, logs, thumbnails, frames, model weights, or user media.
 
@@ -24,7 +24,11 @@ In containers, `/data` is the fixed data root. On first boot, `config.db` is cre
 
 ## System settings (`config.db`)
 
-Edit these from the dashboard (admin) or `PATCH /api/admin/config/{key_path}`. Restart is not required for most keys; the in-memory app state reloads on patch.
+Only an admin can read or change these over the web: in the dashboard, or with `GET /api/admin/config` and `PATCH /api/admin/config/{key_path}`. The key in the path has no `system.` prefix, for example `media_sampling.enabled`.
+
+**A change needs a restart.** The service reads the settings once at start. A change is stored at once, but the running service keeps the old value until you restart it.
+
+A wrong type or an unknown key is refused. `system.demo_mode` and `system.media_sampling.ffmpeg_path` can only be changed on the server, see [Change a setting on the server](#change-a-setting-on-the-server).
 
 | Key | Default (seed) | Description |
 |-----|----------------|-------------|
@@ -35,16 +39,25 @@ Edit these from the dashboard (admin) or `PATCH /api/admin/config/{key_path}`. R
 | `system.revalidate_interval_seconds` | `300` | Minimum interval between Immich `/users/me` checks. |
 | `system.login_rate_per_min` | `5` | Login attempts per minute per IP. |
 | `system.auto_scan_enabled` | `true` | Global auto-scan scheduler (disabled automatically in demo mode). |
-| `system.demo_mode` | `false` | Synthetic Immich data only; no real Immich connection. |
+| `system.demo_mode` | `false` | Synthetic Immich data only; no real Immich connection. Change it on the server only. |
 | `system.media_sampling.enabled` | `false` | Original video / animated GIF frame sampling. |
 | `system.media_sampling.max_original_bytes` | `262144000` | Max download size for sampling. |
 | `system.media_sampling.max_duration_seconds` | `300` | Max media duration for sampling. |
 | `system.media_sampling.max_frames` | `3` | Frames extracted per asset. |
 | `system.media_sampling.extraction_timeout_seconds` | `60` | ffmpeg timeout. |
-| `system.media_sampling.ffmpeg_path` | `ffmpeg` | ffmpeg executable. |
+| `system.media_sampling.ffmpeg_path` | `ffmpeg` | ffmpeg executable. Change it on the server only. |
 | `system.ocr.enabled` | `true` | Local OCR when a bundle is installed. |
 | `system.ocr.max_inputs` | `4` | Max preview/frame images per OCR call. |
 | `system.ocr.max_text_chars` | `20000` | Max OCR text retained per asset. |
+
+### Change a setting on the server
+
+Use this for the settings above that the web refuses, and for the Immich URL before the first sign-in. Sign-in needs Immich, so the right URL must be there first.
+
+```bash
+docker exec mediarefinery python -c "from pathlib import Path; from mediarefinery.settings.load import ensure_config_db_seeded; ensure_config_db_seeded(Path('/data')).upsert('system.immich_base_url', 'https://immich.example.com')"
+docker restart mediarefinery
+```
 
 ### Common use cases
 
@@ -53,19 +66,17 @@ Edit these from the dashboard (admin) or `PATCH /api/admin/config/{key_path}`. R
 1. Set `system.base_url` to `https://mediarefinery.example.com`.
 2. Set `system.immich_base_url` to your internal Immich URL.
 3. Set `system.trusted_proxies` to your reverse-proxy IPs if you rely on `X-Forwarded-For`.
+4. Restart the service.
 
 **Demo / smoke testing**
 
-1. Set `system.demo_mode` to `true`.
-2. Set `system.immich_base_url` to any placeholder (for example `http://demo.invalid`).
+Demo mode can only be set on the server. The commands are in [Demo Mode](../getting-started/installation.md#demo-mode).
 
 **Migrating from legacy `MR_*` env**
 
-```bash
-mediarefinery config import-yaml /path/to/old-config.yml --data-dir /data
-```
+See [Migrating from `MR_*` environment variables](../getting-started/installation.md#migrating-from-mr_-environment-variables).
 
-YAML and `templates/config*.yml` are import-only — the running service reads `config.db`, not YAML on disk.
+The running service reads `config.db`, not YAML files. The files `templates/config*.yml` are for the command line tools.
 
 ## Master key (encryption)
 
@@ -79,7 +90,7 @@ python -c "import secrets; from pathlib import Path; \
   p.write_bytes(secrets.token_bytes(32)); p.chmod(0o600)"
 ```
 
-Back up `master.key` with `state.db`. If both are lost, users must sign in again and save new API keys.
+Back up `state.db`, `databases/config.db`, and `master.key` together, see [Backup](operations.md#backup). If the key is lost, users must sign in again and save new API keys.
 
 ## Immich API Keys
 
@@ -90,15 +101,6 @@ Recommended Immich permissions:
 - `asset.read`
 - `asset.view`
 - `asset.download` when video/GIF sampling is enabled
-- `asset.update` for Locked Folder moves
-- `album.read`
-- `album.create`
-- `albumAsset.create`
-- `tag.read`
-- `tag.create`
-- `tag.asset`
-- `user.read`
-- `server.about`
 
 Exact permission names may change in Immich. Validate against your Immich version.
 
@@ -133,7 +135,7 @@ Changing categories can mark existing scan results for reclassification when the
 
 ### Policies
 
-Policies map categories to safe actions. Supported actions are:
+Policies map categories to actions. Scans of the service record the action for each matching asset and do not carry it out: they write nothing to Immich. The command line is the exception: `python -m mediarefinery scan --immich-http` with `actions.dry_run: false` in its config file carries the actions out. Supported actions are:
 
 - `no_action`
 - `manual_review`
@@ -165,12 +167,11 @@ Example:
 Auto-scan is scheduled polling because Immich does not provide outbound webhooks for new uploads. A user must have:
 
 - auto-scan enabled in Settings;
-- a valid current Immich session;
 - a stored Immich API key;
 - an active classifier model;
 - `system.auto_scan_enabled` true in `config.db`.
 
-If Immich returns 401 for a user's session, MediaRefinery pauses that user's auto-scan setting.
+Auto-scan goes on after a logout. If Immich rejects the user's API key (401) in two polls in a row, MediaRefinery pauses that user's auto-scan setting.
 
 ### Account Deletion
 
@@ -180,4 +181,4 @@ This does not delete the Immich account or Immich media.
 
 ## Compose / orchestration only
 
-Docker Compose examples should mount a persistent `/data` volume. They should not require `MR_IMMICH_BASE_URL` or other retired app env vars — configure those in `config.db` after first boot (or seed before start via `import-yaml`).
+Docker Compose examples should mount a persistent `/data` volume. They should not require `MR_IMMICH_BASE_URL` or other retired app env vars — set those in `config.db` after first boot with [the command for the server](#change-a-setting-on-the-server) or in the dashboard.

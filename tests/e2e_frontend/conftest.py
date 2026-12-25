@@ -1,9 +1,11 @@
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
@@ -34,8 +36,8 @@ def browser_type_launch_args(browser_type_launch_args):
     }
 
 
-@pytest.fixture(scope="session")
-def mediarefinery_server():
+@contextmanager
+def _run_server(*, port: int, coverage_name: str):
     """
     Start MediaRefinery in a subprocess with an isolated runtime data directory.
 
@@ -56,12 +58,12 @@ def mediarefinery_server():
     prior = env.get("PYTHONPATH", "")
     env["PYTHONPATH"] = src_dir + (path_sep + prior if prior else "")
     env["MEDIAREFINERY_DATA_DIR"] = runtime_dir
-    coverage_data_file = os.path.join(repo_root, ".coverage.e2e-server")
+    coverage_data_file = os.path.join(repo_root, coverage_name)
     cmd = [
         sys.executable, "-m", "uvicorn",
         "mediarefinery.service.app:create_app", "--factory",
         "--host", "127.0.0.1",
-        "--port", "2470",
+        "--port", str(port),
     ]
     try:
         import coverage as _cov  # noqa: F401
@@ -72,24 +74,28 @@ def mediarefinery_server():
             "-m", "uvicorn",
             "mediarefinery.service.app:create_app", "--factory",
             "--host", "127.0.0.1",
-            "--port", "2470",
+            "--port", str(port),
         ]
     except ImportError:
         pass
+    # A file, not a pipe: nobody reads a pipe while the tests run, and a full
+    # one blocks the server.
+    stderr_log = tempfile.TemporaryFile()
     proc = subprocess.Popen(
         cmd,
         cwd=repo_root,
         env=env,
         stdout=subprocess.DEVNULL,
-        stderr=subprocess.PIPE,
+        stderr=stderr_log,
     )
 
-    base_url = "http://127.0.0.1:2470"
+    base_url = f"http://127.0.0.1:{port}"
     deadline = time.monotonic() + 90.0
     last_error: Exception | None = None
     while time.monotonic() < deadline:
         if proc.poll() is not None:
-            stderr_out = proc.stderr.read().decode(errors="replace") if proc.stderr else ""
+            stderr_log.seek(0)
+            stderr_out = stderr_log.read().decode(errors="replace")
             shutil.rmtree(runtime_dir, ignore_errors=True)
             pytest.fail(
                 f"MediaRefinery exited early with code {proc.returncode}"
@@ -112,11 +118,29 @@ def mediarefinery_server():
         detail = f"; last error: {last_error}" if last_error else ""
         pytest.fail(f"MediaRefinery server did not become ready within 90s{detail}")
 
-    yield {"base_url": base_url, "process": proc, "runtime_dir": runtime_dir}
-
-    proc.terminate()
     try:
-        proc.wait(timeout=15)
-    except subprocess.TimeoutExpired:
-        proc.kill()
-    shutil.rmtree(runtime_dir, ignore_errors=True)
+        yield {"base_url": base_url, "process": proc, "runtime_dir": runtime_dir}
+    finally:
+        proc.terminate()
+        try:
+            proc.wait(timeout=15)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+        shutil.rmtree(runtime_dir, ignore_errors=True)
+
+
+@pytest.fixture(scope="session")
+def mediarefinery_server():
+    """Server shared by the tests that only look at the first page."""
+    with _run_server(port=2470, coverage_name=".coverage.e2e-server") as server:
+        yield server
+
+
+@pytest.fixture
+def new_mediarefinery_server():
+    """Server with its own new data folder, for tests that change its state."""
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    with _run_server(port=port, coverage_name=f".coverage.e2e-server-{port}") as server:
+        yield server

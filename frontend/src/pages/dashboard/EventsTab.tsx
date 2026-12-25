@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import {
   AssetRow,
   EventDetailResponse,
@@ -12,6 +12,12 @@ import {
   splitEventGroup,
 } from "../../api/client";
 import { t } from "../../lib/i18n";
+import ConfirmDialog from "./ConfirmDialog";
+
+type PendingChange =
+  | { kind: "merge"; sourceId: string }
+  | { kind: "remove"; assetId: string }
+  | { kind: "reset" };
 
 export default function EventsTab() {
   const [events, setEvents] = useState<EventGroup[]>([]);
@@ -24,6 +30,10 @@ export default function EventsTab() {
   const [mergeSourceId, setMergeSourceId] = useState("");
   const [splitTitle, setSplitTitle] = useState("");
   const [selectedAssetIds, setSelectedAssetIds] = useState<Set<string>>(new Set());
+  const [busy, setBusy] = useState(false);
+  const [confirm, setConfirm] = useState<PendingChange | null>(null);
+  const [confirmError, setConfirmError] = useState<string | null>(null);
+  const latestOpen = useRef(0);
 
   async function loadEvents(openEventId?: string | null) {
     setError(null);
@@ -35,19 +45,23 @@ export default function EventsTab() {
   }
 
   async function openEvent(eventId: string, knownEvents = events) {
+    // With fast switching an older answer can arrive last; only the newest counts.
+    const request = ++latestOpen.current;
     setError(null);
     setDetailLoading(true);
     try {
       const response = await getEventGroup(eventId);
+      if (request !== latestOpen.current) return;
       setDetail(response);
       setRenameTitle(response.event.title);
       setMergeSourceId(knownEvents.find((event) => event.event_id !== eventId)?.event_id ?? "");
       setSelectedAssetIds(new Set());
     } catch (err) {
+      if (request !== latestOpen.current) return;
       setDetail(null);
       setError((err as Error).message);
     } finally {
-      setDetailLoading(false);
+      if (request === latestOpen.current) setDetailLoading(false);
     }
   }
 
@@ -64,78 +78,124 @@ export default function EventsTab() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function handleRename(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (detail === null) return;
+  // Runs one change, then reloads. A failed change is shown in the open
+  // dialog (or on the page); a failed reload is shown on the page.
+  async function runChange(
+    change: () => Promise<string | null>,
+    savedMessage: string,
+    onError: (message: string) => void = setError,
+  ) {
+    setBusy(true);
     setMessage(null);
     setError(null);
+    setConfirmError(null);
     try {
-      const updated = await renameEventGroup(detail.event.event_id, renameTitle);
-      setDetail({ ...detail, event: updated });
-      await loadEvents(updated.event_id);
-      setMessage(t("events.rename.saved"));
-    } catch (err) {
-      setError((err as Error).message);
+      let openEventId: string | null;
+      try {
+        openEventId = await change();
+      } catch (err) {
+        onError((err as Error).message);
+        return;
+      }
+      setConfirm(null);
+      if (openEventId === null) setDetail(null);
+      try {
+        await loadEvents(openEventId);
+      } catch (err) {
+        setError((err as Error).message);
+      }
+      setMessage(savedMessage);
+    } finally {
+      setBusy(false);
     }
   }
 
-  async function handleMerge() {
-    if (detail === null || !mergeSourceId) return;
-    setMessage(null);
-    setError(null);
-    try {
-      const updated = await mergeEventGroups(detail.event.event_id, [mergeSourceId]);
-      await loadEvents(updated.event_id);
-      setMessage(t("events.merge.saved"));
-    } catch (err) {
-      setError((err as Error).message);
-    }
+  async function handleRename(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (detail === null || busy) return;
+    await runChange(
+      async () =>
+        (await renameEventGroup(detail.event.event_id, renameTitle)).event_id,
+      t("events.rename.saved"),
+    );
   }
 
   async function handleSplit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (detail === null || selectedAssetIds.size === 0) return;
-    setMessage(null);
-    setError(null);
-    try {
+    if (detail === null || busy || selectedAssetIds.size === 0) return;
+    await runChange(async () => {
       const created = await splitEventGroup(
         detail.event.event_id,
         splitTitle,
         Array.from(selectedAssetIds),
       );
       setSplitTitle("");
-      await loadEvents(created.event_id);
-      setMessage(t("events.split.saved"));
-    } catch (err) {
-      setError((err as Error).message);
+      return created.event_id;
+    }, t("events.split.saved"));
+  }
+
+  function askConfirm(next: PendingChange) {
+    setConfirmError(null);
+    setConfirm(next);
+  }
+
+  async function handleConfirm() {
+    if (detail === null || confirm === null) return;
+    const eventId = detail.event.event_id;
+    if (confirm.kind === "merge") {
+      await runChange(
+        async () =>
+          (await mergeEventGroups(eventId, [confirm.sourceId])).event_id,
+        t("events.merge.saved"),
+        setConfirmError,
+      );
+    } else if (confirm.kind === "remove") {
+      await runChange(
+        async () => {
+          await removeAssetFromEvent(eventId, confirm.assetId);
+          return eventId;
+        },
+        t("events.remove.saved"),
+        setConfirmError,
+      );
+    } else {
+      await runChange(
+        async () => {
+          await resetEventGroup(eventId);
+          return null;
+        },
+        t("events.reset.saved"),
+        setConfirmError,
+      );
     }
   }
 
-  async function handleRemove(assetId: string) {
-    if (detail === null) return;
-    setMessage(null);
-    setError(null);
-    try {
-      await removeAssetFromEvent(detail.event.event_id, assetId);
-      await loadEvents(detail.event.event_id);
-      setMessage(t("events.remove.saved"));
-    } catch (err) {
-      setError((err as Error).message);
+  function confirmTexts(): { title: string; body: string; action: string } {
+    if (confirm === null || detail === null) return { title: "", body: "", action: "" };
+    const title = detail.event.title;
+    if (confirm.kind === "merge") {
+      const source = events.find((event) => event.event_id === confirm.sourceId);
+      return {
+        title: t("events.merge.confirm.title"),
+        body: t("events.merge.confirm.body", {
+          source: source?.title ?? confirm.sourceId,
+          target: title,
+        }),
+        action: t("events.merge.action"),
+      };
     }
-  }
-
-  async function handleReset() {
-    if (detail === null) return;
-    setMessage(null);
-    setError(null);
-    try {
-      await resetEventGroup(detail.event.event_id);
-      await loadEvents(null);
-      setDetail(null);
-      setMessage(t("events.reset.saved"));
-    } catch (err) {
-      setError((err as Error).message);
+    if (confirm.kind === "remove") {
+      return {
+        title: t("events.remove.confirm.title"),
+        body: t("events.remove.confirm.body", { asset_id: confirm.assetId, title }),
+        action: t("events.remove.action"),
+      };
     }
+    return {
+      title: t("events.reset.confirm.title"),
+      body: t("events.reset.confirm.body", { title }),
+      action: t("events.reset.action"),
+    };
   }
 
   function toggleAsset(assetId: string) {
@@ -148,6 +208,7 @@ export default function EventsTab() {
   }
 
   const selectedEventId = detail?.event.event_id ?? null;
+  const texts = confirmTexts();
   const mergeOptions = events.filter((event) => event.event_id !== selectedEventId);
 
   return (
@@ -181,7 +242,11 @@ export default function EventsTab() {
           <EventList
             events={events}
             selectedEventId={selectedEventId}
-            onOpen={(eventId) => void openEvent(eventId)}
+            disabled={busy}
+            onOpen={(eventId) => {
+              setMessage(null);
+              void openEvent(eventId);
+            }}
           />
           <div className="min-w-0">
             {detailLoading ? (
@@ -213,7 +278,8 @@ export default function EventsTab() {
                   </label>
                   <button
                     type="submit"
-                    className="self-end rounded border border-slate-300 px-3 py-1 text-xs hover:bg-slate-50 dark:border-slate-600 dark:hover:bg-slate-700"
+                    disabled={busy}
+                    className="self-end rounded border border-slate-300 px-3 py-1 text-xs hover:bg-slate-50 disabled:opacity-50 dark:border-slate-600 dark:hover:bg-slate-700"
                   >
                     {t("events.rename.action")}
                   </button>
@@ -239,16 +305,19 @@ export default function EventsTab() {
                   </label>
                   <button
                     type="button"
-                    disabled={!mergeSourceId}
-                    onClick={handleMerge}
+                    disabled={busy || !mergeSourceId}
+                    onClick={() =>
+                      askConfirm({ kind: "merge", sourceId: mergeSourceId })
+                    }
                     className="self-end rounded border border-slate-300 px-3 py-1 text-xs hover:bg-slate-50 disabled:opacity-50 dark:border-slate-600 dark:hover:bg-slate-700"
                   >
                     {t("events.merge.action")}
                   </button>
                   <button
                     type="button"
-                    onClick={handleReset}
-                    className="self-end rounded border border-slate-300 px-3 py-1 text-xs hover:bg-slate-50 dark:border-slate-600 dark:hover:bg-slate-700"
+                    disabled={busy}
+                    onClick={() => askConfirm({ kind: "reset" })}
+                    className="self-end rounded border border-slate-300 px-3 py-1 text-xs hover:bg-slate-50 disabled:opacity-50 dark:border-slate-600 dark:hover:bg-slate-700"
                   >
                     {t("events.reset.action")}
                   </button>
@@ -267,7 +336,7 @@ export default function EventsTab() {
                   </label>
                   <button
                     type="submit"
-                    disabled={!splitTitle.trim() || selectedAssetIds.size === 0}
+                    disabled={busy || !splitTitle.trim() || selectedAssetIds.size === 0}
                     className="rounded border border-slate-300 px-3 py-1 text-xs hover:bg-slate-50 disabled:opacity-50 dark:border-slate-600 dark:hover:bg-slate-700"
                   >
                     {t("events.split.action", { n: selectedAssetIds.size })}
@@ -278,13 +347,25 @@ export default function EventsTab() {
                   assets={detail.assets}
                   selectedAssetIds={selectedAssetIds}
                   onToggle={toggleAsset}
-                  onRemove={(assetId) => void handleRemove(assetId)}
+                  disabled={busy}
+                  onRemove={(assetId) => askConfirm({ kind: "remove", assetId })}
                 />
               </div>
             )}
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={confirm !== null}
+        title={texts.title}
+        body={texts.body}
+        confirmLabel={texts.action}
+        busy={busy}
+        error={confirmError}
+        onConfirm={() => void handleConfirm()}
+        onCancel={() => setConfirm(null)}
+      />
     </section>
   );
 }
@@ -292,10 +373,12 @@ export default function EventsTab() {
 function EventList({
   events,
   selectedEventId,
+  disabled,
   onOpen,
 }: {
   events: EventGroup[];
   selectedEventId: string | null;
+  disabled: boolean;
   onOpen: (eventId: string) => void;
 }) {
   return (
@@ -306,6 +389,7 @@ function EventList({
           <button
             key={event.event_id}
             type="button"
+            disabled={disabled}
             onClick={() => onOpen(event.event_id)}
             className={
               "block w-full rounded border px-3 py-2 text-left text-sm " +
@@ -328,11 +412,13 @@ function EventList({
 function EventAssets({
   assets,
   selectedAssetIds,
+  disabled,
   onToggle,
   onRemove,
 }: {
   assets: AssetRow[];
   selectedAssetIds: Set<string>;
+  disabled: boolean;
   onToggle: (assetId: string) => void;
   onRemove: (assetId: string) => void;
 }) {
@@ -358,7 +444,7 @@ function EventAssets({
         </thead>
         <tbody>
           {assets.map((asset) => (
-            <tr key={asset.asset_id} className="border-b border-slate-100 dark:border-slate-800">
+            <tr key={asset.asset_id} className="border-b border-slate-100 dark:border-slate-700">
               <td className="py-2 pr-3">
                 <input
                   type="checkbox"
@@ -374,8 +460,9 @@ function EventAssets({
               <td className="py-2 pr-3">
                 <button
                   type="button"
+                  disabled={disabled}
                   onClick={() => onRemove(asset.asset_id)}
-                  className="rounded border border-slate-300 px-2 py-1 text-xs hover:bg-slate-50 dark:border-slate-600 dark:hover:bg-slate-700"
+                  className="rounded border border-slate-300 px-2 py-1 text-xs hover:bg-slate-50 disabled:opacity-50 dark:border-slate-600 dark:hover:bg-slate-700"
                 >
                   {t("events.remove.action")}
                 </button>

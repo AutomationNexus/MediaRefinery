@@ -130,9 +130,8 @@ Failures are recorded as safe analysis warnings and temp files are cleaned up.
 
 ## Locked Folder Revert Fails
 
-Check:
+Scans of this version move nothing to the Locked Folder, so there is normally nothing to revert. For a run that really moved assets, check:
 
-- the selected run actually moved assets to Locked Folder;
 - the current user still has a valid Immich session;
 - the PIN is correct;
 - Immich still exposes the locked assets to the PIN-unlocked session;
@@ -142,29 +141,23 @@ The PIN is not stored. You must enter it for each revert request.
 
 ## Auto-Scan Stops
 
-Auto-scan can pause for a user when Immich rejects the stored session.
+Auto-scan pauses for a user when Immich rejects the stored API key in two polls in a row.
 
 Fix:
 
-1. Sign out and sign in again.
-2. Open Settings.
+1. Open Settings.
+2. Store a new Immich API key.
 3. Re-enable auto-scan.
 4. Confirm the interval.
 
-The user still needs an active model and stored API key.
+The user still needs an active model. Without one, auto-scan stays on, starts no scan and shows `no_active_model`.
 
 ## Lost Master Key
 
 If `/data/master.key` is lost, encrypted Immich session tokens and stored API keys cannot be recovered. Users must sign in again and save new API keys after a fresh setup or restore.
 
-Back up `/data/state.db` and `/data/master.key` together.
+Back up `/data/state.db`, `/data/databases/config.db`, and `/data/master.key` together, see [Backup](operations.md#backup).
 
 ## Upgrade Starts With Empty State
 
-If you upgraded from an older service install that used `/data/state-v2.db`, set:
-
-```bash
-Rename `/data/state-v2.db` to `/data/state.db` while the service is stopped.
-```
-
-or stop the service and rename the file to `/data/state.db`. Keep the matching `master.key`.
+If you upgraded from an older service install that used `/data/state-v2.db`, stop the service and rename the file to `/data/state.db`. Keep the matching `master.key`.

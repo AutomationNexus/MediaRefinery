@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import sqlite3
 
 import httpx
 import pytest
@@ -139,6 +140,35 @@ def test_create_app_wires_production_runner_factories(app):
         assert app.state.runner_factories is not None
         assert app.state.runner_requires_api_key is True
         assert app.state.classifier_cache is not None
+
+
+def test_a_new_api_key_replaces_the_older_ones_of_the_same_user(tmp_path):
+    """Only the newest key of a user stays; other users keep theirs."""
+    store = StateStore(tmp_path / "state.db")
+    store.initialize()
+    for user_id in ("user-1", "user-2"):
+        store.upsert_user(user_id=user_id, email=f"{user_id}@x.invalid")
+    first, second = store.with_user("user-1"), store.with_user("user-2")
+    second.store_api_key(encrypted_key=b"other", label="other")
+    first.store_api_key(encrypted_key=b"old", label="old")
+    new_id = first.store_api_key(encrypted_key=b"new", label="new")
+
+    assert [(row["id"], row["encrypted_key"]) for row in first.list_api_keys()] == [
+        (new_id, b"new")
+    ]
+    assert [row["encrypted_key"] for row in second.list_api_keys()] == [b"other"]
+
+
+def test_the_old_api_key_stays_when_the_new_one_cannot_be_stored(tmp_path):
+    """Deleting and storing happen together or not at all."""
+    store = StateStore(tmp_path / "state.db")
+    store.initialize()
+    store.upsert_user(user_id="user-1", email="user@x.invalid")
+    scoped = store.with_user("user-1")
+    scoped.store_api_key(encrypted_key=b"old", label="old")
+    with pytest.raises(sqlite3.IntegrityError):
+        scoped.store_api_key(encrypted_key=None, label="broken")
+    assert [row["encrypted_key"] for row in scoped.list_api_keys()] == [b"old"]
 
 
 def test_production_factories_decrypt_latest_user_api_key(tmp_path):

@@ -4,16 +4,51 @@
 // than throwing.
 const en: Record<string, string> = {
   "login.title": "Sign in to MediaRefinery",
-  "login.immich_url": "Immich URL",
-  "login.username": "Username or email",
+  "login.email": "Email",
   "login.password": "Password",
   "login.submit": "Sign in",
   "login.submitting": "Signing in…",
   "login.forgot": "Forgot your password? Reset it in Immich.",
-  "login.error.invalid": "Invalid Immich URL, username, or password.",
+  "login.error.invalid": "Invalid email or password. Use your Immich account.",
   "login.error.unreachable": "Could not reach the MediaRefinery service.",
+  "login.error.upstream":
+    "MediaRefinery could not reach Immich. Check the Immich URL in the server configuration.",
+  "login.error.limited": "Too many attempts. Wait a minute and try again.",
   "login.error.generic": "Sign-in failed. Please try again.",
+  "login.error.not_kept":
+    "The browser did not keep the sign-in. Open this page under its https (public) address, allow cookies, and sign in again.",
   "login.success": "Signed in.",
+
+  "login.session_ended": "Your session has ended. Unsaved changes are lost. Sign in again.",
+
+  "app.retry": "Try again",
+  "app.logout_failed":
+    "Could not sign out. You are still signed in. Try again.",
+  "app.error.load":
+    "The page could not be loaded: MediaRefinery or Immich did not answer as expected. Try again in a moment.",
+  "app.no_model": "No model is installed yet. Ask your administrator to install one.",
+  "dialog.cancel": "Cancel",
+
+  "scan.error.add_model": "Add a model in the Models tab of the dashboard (admin only).",
+  "scan.error.no_model":
+    "No model is installed yet.",
+  "scan.error.running":
+    "A scan is already running. Wait until it has finished.",
+  "scan.error.quota":
+    "The daily limit for scans is reached. Try again later.",
+  "scan.error.not_configured":
+    "This server is not set up to run scans. Ask your administrator.",
+  "scan.error.stopping":
+    "MediaRefinery is stopping. Try again in a moment.",
+  "scan.error.csrf":
+    "Your sign-in could not be checked. Reload the page and try again.",
+  "scan.error.immich":
+    "Immich could not be reached. Try again in a moment.",
+  "scan.error.api_key":
+    "An Immich API key is needed. Add one in the settings.",
+  "scan.error.other":
+    "The scan could not be started. Try again. If it fails again, ask your administrator.",
+  "scan.error.unreachable": "Could not reach the MediaRefinery service.",
 
   "wizard.title": "Set up MediaRefinery",
   "wizard.step": "Step {n} of {total}",
@@ -23,18 +58,21 @@ const en: Record<string, string> = {
   "wizard.welcome.title": "Welcome",
   "wizard.welcome.body":
     "MediaRefinery sorts your Immich library into categories you control. " +
+    "It changes nothing in Immich: this version only records what it would do. " +
     "It runs entirely on your server. Classifier models are downloaded on demand and you accept each licence before install.",
   "wizard.welcome.consent": "I have read the above and accept the project terms.",
   "wizard.bootstrap.title": "Record your acceptance",
   "wizard.bootstrap.body":
     "Recording acceptance creates the first-time configuration on this server. This is a one-time step and cannot be undone anonymously.",
   "wizard.bootstrap.submit": "Record and continue",
+  "wizard.bootstrap.error": "MediaRefinery did not confirm your acceptance. Try again in a moment.",
   "wizard.bootstrap.signin":
     "Acceptance recorded. Sign in with your Immich credentials to continue setup — the first user to sign in becomes the local administrator.",
   "wizard.catalog.title": "Choose a classifier model",
   "wizard.catalog.body":
     "Pick the model you want to install. The catalog is curated and pinned by SHA256; nothing else is downloaded.",
   "wizard.catalog.empty": "No installable models in the catalog.",
+  "wizard.catalog.error": "The model list could not be loaded. Reload the page to try again.",
   "wizard.license.title": "Review licence",
   "wizard.license.sha256": "Pinned SHA256",
   "wizard.license.size": "Download size",
@@ -52,15 +90,16 @@ const en: Record<string, string> = {
   "wizard.api_key.action": "Validate and save",
   "wizard.api_key.saving": "Validating...",
   "wizard.api_key.saved": "API key saved.",
+  "wizard.api_key.unreachable":
+    "Immich did not answer, so the key could not be checked. Check that Immich is running, then try again.",
   "wizard.api_key.error":
     "MediaRefinery could not validate that key. Check the key and its Immich permissions.",
   "wizard.scan.title": "Run a first scan",
   "wizard.scan.body":
-    "The first scan runs in dry-run mode and writes nothing to Immich. You can review results before enabling real actions.",
+    "A scan sorts your assets into your categories and lists the matching actions. It changes nothing in Immich: this version only records what it would do.",
   "wizard.scan.action": "Start dry-run scan",
   "wizard.scan.starting": "Starting…",
   "wizard.scan.started": "Scan started — run #{run_id}.",
-  "wizard.scan.error": "Could not start the scan.",
   "wizard.done.title": "All set",
   "wizard.done.body":
     "MediaRefinery is configured. Open the dashboard to review your scan and refine your categories.",
@@ -135,13 +174,22 @@ const en: Record<string, string> = {
   "events.merge.label": "Merge another event into this one",
   "events.merge.none": "Choose event",
   "events.merge.action": "Merge",
+  "events.merge.confirm.title": "Merge these events?",
+  "events.merge.confirm.body":
+    "All assets of \"{source}\" move into \"{target}\", and \"{source}\" is removed from the list.",
   "events.merge.saved": "Events merged.",
   "events.split.label": "New event name for selected assets",
   "events.split.action": "Split {n} asset(s)",
   "events.split.saved": "Assets split into a new event.",
   "events.remove.action": "Remove",
+  "events.remove.confirm.title": "Remove this asset from the event?",
+  "events.remove.confirm.body":
+    "{asset_id} is taken out of \"{title}\". The asset itself is not changed.",
   "events.remove.saved": "Asset removed from event.",
   "events.reset.action": "Reset automatic grouping",
+  "events.reset.confirm.title": "Reset automatic grouping?",
+  "events.reset.confirm.body":
+    "Your manual changes to \"{title}\" are discarded and its assets go back to their automatic groups.",
   "events.reset.saved": "Automatic grouping restored.",
   "events.assets.empty": "This event has no assets.",
   "events.assets.select": "Select",
@@ -154,7 +202,7 @@ const en: Record<string, string> = {
 
   "dashboard.reclassify.title": "Active model has changed",
   "dashboard.reclassify.body":
-    "A new classifier is active. Re-scan to apply it to your library.",
+    "A new classifier is active. Re-scan to sort your library with it. Nothing changes in Immich: this version only records what it would do.",
   "dashboard.reclassify.action": "Start re-scan",
   "dashboard.reclassify.starting": "Starting…",
   "dashboard.reclassify.started": "Re-scan started — run #{run_id}.",
@@ -170,20 +218,79 @@ const en: Record<string, string> = {
   "runs.undo": "Undo",
   "runs.undo.confirm.title": "Undo run #{run_id}?",
   "runs.undo.confirm.body":
-    "This marks every successful action in this run as reverted in the audit log. Locked Folder moves are reverted via Immich; tag and album writes are not auto-rolled-back at the source.",
-  "runs.undo.cancel": "Cancel",
+    "Undo only changes the MediaRefinery record; nothing is changed in Immich.",
   "runs.undo.confirm": "Undo",
-  "runs.undo.done": "Reverted {n} action(s).",
+  "runs.undo.done": "Reverted {n} action(s) in the MediaRefinery record.",
   "runs.detail.title": "Run #{run_id}",
   "runs.detail.back": "← Back to runs",
+  "runs.detail.load_error": "The run could not be loaded. Go back and open it again.",
   "runs.detail.col.action": "Action",
   "runs.detail.col.asset": "Asset",
   "runs.detail.col.outcome": "Outcome",
   "runs.detail.col.error": "Error",
   "runs.detail.outcome.ok": "ok",
   "runs.detail.outcome.fail": "failed",
-  "runs.detail.outcome.dry": "dry-run",
+  "runs.detail.outcome.dry": "only recorded",
+  "runs.detail.outcome.undone":
+    "undone",
+  "runs.detail.code.destructive_action_unsupported":
+    "Deleting is not supported.",
+  "runs.detail.code.unsupported_action":
+    "This action is not supported.",
+  "runs.detail.code.live_actions_not_enabled":
+    "Changes in Immich are not enabled.",
+  "runs.detail.code.missing_asset_id":
+    "The asset has no ID.",
+  "runs.detail.code.review_album_name_missing":
+    "No review album name is set.",
+  "runs.detail.code.review_album_missing":
+    "The review album was not found.",
+  "runs.detail.code.album_action_failed":
+    "The asset could not be added to the album.",
+  "runs.detail.code.tag_unsupported":
+    "Tags are not supported.",
+  "runs.detail.code.tag_name_missing":
+    "No tag name is set.",
+  "runs.detail.code.tag_missing":
+    "The tag was not found.",
+  "runs.detail.code.tag_action_failed":
+    "The tag could not be added.",
+  "runs.detail.code.archive_disabled":
+    "Archiving is switched off.",
+  "runs.detail.code.archive_unsupported":
+    "Archiving is not supported.",
+  "runs.detail.code.archive_action_failed":
+    "The asset could not be archived.",
+  "runs.detail.code.locked_folder_unsupported":
+    "The Locked Folder is not supported.",
+  "runs.detail.code.locked_folder_action_failed":
+    "The asset could not be moved to the Locked Folder.",
+  "runs.detail.code.unknown_category":
+    "The category is not known.",
+  "runs.detail.code.missing_policy":
+    "No policy is set for this category.",
+  "runs.detail.code.invalid_policy":
+    "The policy for this category is not valid.",
+  "runs.detail.code.other":
+    "The action did not work.",
   "runs.detail.empty": "This run recorded no actions.",
+  "runs.detail.error.auth_failed":
+    "Immich did not accept the API key. Store a new key in the settings. With auto-scan (Settings tab) switched on, your next upload to Immich starts a new scan.",
+  "runs.detail.error.missing_api_key":
+    "No Immich API key is stored. Add one in the settings. With auto-scan (Settings tab) switched on, your next upload to Immich starts a new scan.",
+  "runs.detail.error.missing_base_url":
+    "The Immich URL is not set. Ask your administrator to set it in the system settings.",
+  "runs.detail.error.network_unreachable":
+    "Immich could not be reached. Check that Immich is running. With auto-scan (Settings tab) switched on, your next upload to Immich starts a new scan.",
+  "runs.detail.error.request_failed":
+    "Immich answered with an error. Check that Immich is running. With auto-scan (Settings tab) switched on, your next upload to Immich starts a new scan.",
+  "runs.detail.error.unavailable":
+    "Immich could not be reached or answered with an error. Check that Immich is running. With auto-scan (Settings tab) switched on, your next upload to Immich starts a new scan.",
+  "runs.detail.error.internal_error":
+    "Something went wrong inside MediaRefinery. With auto-scan (Settings tab) switched on, your next upload to Immich starts a new scan. If it fails again, ask your administrator to check the server log.",
+  "runs.detail.error.interrupted":
+    "The run was interrupted because MediaRefinery stopped. With auto-scan (Settings tab) switched on, your next upload to Immich starts a new scan.",
+  "runs.detail.error.unknown": "The run failed: {code}",
 
   "audit.title": "Audit log",
   "audit.empty": "No audit entries yet.",
@@ -209,9 +316,20 @@ const en: Record<string, string> = {
   "settings.saved": "Saved.",
   "settings.invalid_json": "That isn't valid JSON.",
 
+  "settings.api_key.title": "Immich API key",
+  "settings.api_key.body":
+    "Scans read your Immich library with this key. It is encrypted on this server and checked before it is saved. A new key replaces the old one from the next scan on; delete the old key in Immich so that it cannot be used any more.",
+  "settings.api_key.none": "No key is stored yet.",
+  "settings.api_key.current": "A key is stored since {created_at}.",
+  "settings.api_key.not_needed": "This server runs in demo mode and needs no API key.",
+  "settings.api_key.label": "New Immich API key",
+  "settings.api_key.saved": "API key saved.",
+  "settings.api_key.error.load": "Could not load the stored key's status.",
+  "settings.api_key.error.save": "Could not save the API key.",
+
   "settings.unlock.title": "Reverse Locked Folder moves",
   "settings.unlock.body":
-    "Runs that moved assets into your Immich Locked Folder are listed below. Reversing requires your Immich Locked Folder PIN; the PIN is sent only for this request and is never stored.",
+    "This version only records what it would do, so its scans move nothing into your Immich Locked Folder. Runs that list such moves are shown below. Reversing requires your Immich Locked Folder PIN; the PIN is sent only for this request and is never stored.",
   "settings.unlock.empty": "No completed runs include Locked Folder moves.",
   "settings.unlock.run_label": "Run #{run_id}",
   "settings.unlock.action": "Reverse Locked-Folder moves",
@@ -232,7 +350,7 @@ const en: Record<string, string> = {
 
   "settings.auto_scan.title": "Auto-scan on upload",
   "settings.auto_scan.body":
-    "MediaRefinery polls Immich on a schedule and starts a scan when new assets arrive. Immich does not expose outbound webhooks, so this is the closest we get to scan-on-upload.",
+    "MediaRefinery polls Immich on a schedule and starts a scan when new assets arrive. Immich does not expose outbound webhooks, so this is the closest we get to scan-on-upload. These scans change nothing in Immich either: this version only records what it would do.",
   "settings.auto_scan.toggle": "Enable scheduled polling",
   "settings.auto_scan.interval": "Poll every",
   "settings.auto_scan.interval.minutes": "{n} minutes",
@@ -246,20 +364,37 @@ const en: Record<string, string> = {
   "settings.auto_scan.status.error": "Error",
   "settings.auto_scan.disabled_by_server":
     "Polling was paused because Immich rejected the saved session (you may need to sign in again to refresh it). Re-enable below to resume.",
+  "settings.auto_scan.disabled_key_rejected":
+    "Auto-scan is off, and Immich rejected the stored API key at the last poll. Store a new key under “Immich API key” on this page if you have not done so since, then enable auto-scan again.",
+  "settings.auto_scan.error_code.api_key_required":
+    "No Immich API key is stored. Add one under “Immich API key” on this page.",
+  "settings.auto_scan.error_code.api_key_rejected":
+    "Immich rejected the API key. Store a new one under “Immich API key” on this page.",
+  "settings.auto_scan.error_code.no_active_model":
+    "No model is active. Ask your administrator to install one.",
+  "settings.auto_scan.error_code.upstream_bad_request":
+    "Immich refused the request. Ask your administrator to check that the Immich version is supported.",
+  "settings.auto_scan.error_code.upstream_invalid_json":
+    "Immich sent an answer that could not be read. Ask your administrator to check the Immich URL.",
+  "settings.auto_scan.error_code.unknown":
+    "Unknown problem: {code}. Ask your administrator to check the server log.",
   "settings.auto_scan.error_code.upstream_session_expired":
     "Immich session expired",
   "settings.auto_scan.error_code.upstream_unreachable":
-    "Immich was unreachable",
+    "Immich could not be reached. Check that Immich is running; the next poll tries again.",
   "settings.auto_scan.error_code.no_active_session":
     "No active Immich session",
 
   "settings.system.title": "System settings",
   "settings.system.body":
-    "Deployment-wide options stored in config.db on the server. Changes apply without restart.",
+    "Deployment-wide options stored in config.db on the server.",
   "settings.system.immich_url": "Immich base URL",
   "settings.system.base_url": "Public MediaRefinery URL",
   "settings.system.trusted_proxies": "Trusted proxy IPs (comma-separated)",
-  "settings.system.demo_mode": "Demo mode (synthetic Immich data only)",
+  "settings.system.demo_mode.on":
+    "Demo mode is on: this server shows synthetic data and does not use Immich.",
+  "settings.system.demo_mode.off":
+    "Demo mode is off: this server uses your Immich server.",
   "settings.system.auto_scan": "Global auto-scan scheduler",
   "settings.system.session_ttl": "Session TTL (seconds)",
   "settings.system.revalidate": "Immich revalidate interval (seconds)",
@@ -271,8 +406,16 @@ const en: Record<string, string> = {
   "settings.system.ocr.enabled": "Enable local OCR",
   "settings.system.ocr.max_inputs": "Max preview images per OCR call",
   "settings.system.save": "Save system settings",
+  "settings.system.saved_restart": "Saved. Restart MediaRefinery to apply the changes.",
+  "settings.system.admin_only": "Only an admin can see the system settings.",
   "settings.system.error.load": "Could not load system settings.",
-  "settings.system.error.save": "Could not save system settings.",
+  "settings.system.error.field": "Could not save {field}.",
+  "settings.system.error.stored": "The settings before it are saved.",
+  "settings.system.error.none_stored": "Nothing was saved.",
+  "settings.system.error.restart": "Restart MediaRefinery to apply them.",
+  "settings.system.error.unknown": "No answer came for {field}. It is not known whether it was saved.",
+  "settings.system.error.reloaded": "The fields show the stored values again. Check them and save once more.",
+  "settings.system.error.not_reloaded": "The stored values could not be loaded. Reload the page to see them.",
 
   "settings.danger.title": "Danger zone",
   "settings.danger.body":
@@ -311,7 +454,6 @@ const en: Record<string, string> = {
   "models.uninstall.confirm.title": "Uninstall {name}?",
   "models.uninstall.confirm.body":
     "The model file is removed from disk. The active marker is cleared if it was active. This cannot be undone, but the model can be re-installed from the catalog.",
-  "models.uninstall.cancel": "Cancel",
   "models.uninstall.confirm": "Uninstall",
   "models.error.install": "Install failed.",
   "models.error.uninstall": "Uninstall failed.",

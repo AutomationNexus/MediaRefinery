@@ -45,20 +45,20 @@ All authenticated requests use browser cookies. The API does not expose bearer t
 | `PUT` | `/api/me/categories` | Saves categories. Requires CSRF. |
 | `GET` | `/api/me/policies` | Gets policy configuration. |
 | `PUT` | `/api/me/policies` | Saves policies. Requires CSRF. |
-| `POST` | `/api/me/api-key` | Validates and stores an encrypted Immich API key. Requires CSRF. |
+| `POST` | `/api/me/api-key` | Validates and stores an encrypted Immich API key. It replaces the stored key of the user. Requires CSRF. |
 | `GET` | `/api/me/api-key` | Lists stored API key summaries. |
-| `GET` | `/api/me/auto-scan` | Gets auto-scan settings. |
+| `GET` | `/api/me/auto-scan` | Gets auto-scan settings. `last_seen_uploaded_at` is the upload time of the newest asset seen; `last_seen_taken_at` is no longer updated. |
 | `PUT` | `/api/me/auto-scan` | Saves auto-scan settings. Requires CSRF. |
-| `POST` | `/api/me/locked-folder/unlock` | Reverts Locked Folder moves for a run using a one-time PIN. Requires CSRF. |
+| `POST` | `/api/me/locked-folder/unlock` | Reverts Locked Folder moves for a run using a one-time PIN. Answers 400 for a run that moved nothing, such as a dry run. Requires CSRF. |
 
 ### Scans
 
 | Method | Path | Description |
 |--------|------|-------------|
-| `POST` | `/api/scans` | Starts a scan. Requires CSRF. |
+| `POST` | `/api/scans` | Starts a scan. Answers 409 while a scan of the user runs, without a stored API key (`api_key_required`) and without an active model (`no model installed`), and 429 after 24 scans in one UTC day, automatic and failed scans included. Requires CSRF. |
 | `GET` | `/api/scans` | Lists scan runs. |
-| `GET` | `/api/scans/{run_id}` | Gets one run and its recorded actions. |
-| `POST` | `/api/scans/{run_id}/undo` | Marks actions as reverted and reverts eligible Locked Folder moves. Requires CSRF. |
+| `GET` | `/api/scans/{run_id}` | Gets one run and its recorded actions. `summary_json` holds the counts; for a failed run it also holds `error_code`: `interrupted`, `immich_auth_failed`, `immich_missing_api_key`, `immich_missing_base_url`, `immich_unavailable` or `internal_error`. |
+| `POST` | `/api/scans/{run_id}/undo` | Marks the actions of a run as reverted in the MediaRefinery record. Changes nothing in Immich. Requires CSRF. |
 
 ### Assets
 
@@ -104,6 +104,13 @@ Event edits only affect MediaRefinery state. They do not change Immich albums, p
 | `POST` | `/api/models/adult-subtype-profile` | Registers a local adult subtype profile. Admin and CSRF required. |
 | `DELETE` | `/api/models/{registry_id}` | Uninstalls a model. Admin and CSRF required. |
 
+### System Settings
+
+| Method | Path | Description |
+|--------|------|-------------|
+| `GET` | `/api/admin/config` | Gets the system settings. Admin required. |
+| `PATCH` | `/api/admin/config/{key_path}` | Stores one system setting from the body `{"value": ...}`. Admin and CSRF required. The answer has `restart_required`: the running service keeps the old value until a restart. An unknown or protected key and a wrong type answer 422. |
+
 ### Audit
 
 | Method | Path | Description |
@@ -138,4 +145,5 @@ Common status codes:
 | `403` | Non-admin user attempted an admin operation or CSRF failed. |
 | `404` | Requested user-scoped resource was not found. |
 | `409` | Operation conflicts with current state, such as missing API key or non-installable model. |
+| `422` | A field or a setting is missing, unknown, or has a wrong value. |
 | `502` | Upstream Immich or model download failure. |

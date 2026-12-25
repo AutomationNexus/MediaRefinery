@@ -15,7 +15,7 @@ from mediarefinery.service.classifier_cache import (
     profile_from_adult_subtype_model,
     profile_from_catalog_entry,
 )
-from mediarefinery.service.model_catalog import CatalogEntry
+from mediarefinery.service.model_catalog import CatalogEntry, load_catalog
 
 
 def _entry(id_: str, sha: str) -> CatalogEntry:
@@ -92,6 +92,21 @@ def test_profile_from_catalog_entry_pulls_preprocessing(tmp_path):
     assert profile.input_std == (0.5, 0.5, 0.5)
     assert profile.output_mapping == {"sfw": "sfw", "nsfw": "nsfw"}
     assert profile.model_path.endswith("model-a.onnx")
+
+
+def test_catalog_classifiers_declare_raw_outputs(tmp_path):
+    """Test the shipped classifiers are read as raw scores, others as probabilities."""
+    kinds = {
+        entry.id: profile_from_catalog_entry(entry, tmp_path).output_kind
+        for entry in load_catalog()
+        if entry.task == "primary_safety"
+    }
+    assert kinds
+    assert set(kinds.values()) == {"logits"}
+    assert (
+        profile_from_catalog_entry(_entry("model-a", "a" * 64), tmp_path).output_kind
+        == "probabilities"
+    )
 
 
 def test_profile_from_adult_subtype_model_uses_registered_metadata(tmp_path):
