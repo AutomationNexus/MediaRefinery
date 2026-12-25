@@ -83,9 +83,9 @@ MediaRefinery stores derived review state in SQLite: scan history, action audit 
 
 It does not store Immich originals, thumbnails, OCR crops, extracted video frames, passwords, or Locked Folder PINs.
 
-Back up `/data/state.db` and `/data/master.key` together. Without the matching master key, encrypted tokens and API keys cannot be recovered.
+Back up `/data/state.db`, `/data/databases/config.db`, and `/data/master.key` together. Without the matching master key, encrypted tokens and API keys cannot be recovered.
 
-A copy of `state.db` taken while MediaRefinery runs is not a complete backup: the newest changes can still be in the write-ahead files `state.db-wal` and `state.db-shm` next to it. Stop the service first and copy the whole data directory, or use the SQLite online backup described in [Operations](docs/admin/operations.md#backup).
+A copy of `state.db` taken while MediaRefinery runs is not a complete backup: the newest changes can still be in the write-ahead files `state.db-wal` and `state.db-shm` next to it. Use the commands in [Operations](docs/admin/operations.md#backup).
 
 ## Documentation
 

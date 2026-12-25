@@ -39,7 +39,7 @@ Usually out of scope:
 ## Secure Defaults
 
 - Do not commit secrets, `.env` files, logs, SQLite state, model files, thumbnails, video frames, or user media.
-- Back up `/data/master.key` with `state.db`; Immich API keys are encrypted in the database.
+- Immich API keys are encrypted in `state.db`. A backup without the matching `/data/master.key` cannot decrypt them.
 - Run the service behind HTTPS for real users (`system.base_url` in `config.db`).
 - Treat `/data/state.db`, `/data/databases/config.db`, and `/data/master.key` as one sensitive backup unit.
 - Review [docs/security/threat-model.md](docs/security/threat-model.md) before changing auth, logging, model downloads, scan execution, or Immich mutation code.

@@ -148,7 +148,7 @@ Audit rows are scoped to the current user. When a user deletes their MediaRefine
 ## Safe Use Tips
 
 - Look through the results of your first scan before you refine categories and policies.
-- Keep `/data/state.db` and `/data/master.key` backed up together.
+- Keep `/data/state.db`, `/data/databases/config.db`, and `/data/master.key` backed up together.
 - Use HTTPS for real users.
 - Treat OCR text and people names as sensitive metadata.
 - Keep model licenses and model provenance under review.

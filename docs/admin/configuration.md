@@ -76,7 +76,7 @@ Demo mode can only be set on the server. The commands are in [Demo Mode](../gett
 
 See [Migrating from `MR_*` environment variables](../getting-started/installation.md#migrating-from-mr_-environment-variables).
 
-YAML and `templates/config*.yml` are import-only — the running service reads `config.db`, not YAML on disk.
+The running service reads `config.db`, not YAML files. The files `templates/config*.yml` are for the command line tools.
 
 ## Master key (encryption)
 
@@ -90,7 +90,7 @@ python -c "import secrets; from pathlib import Path; \
   p.write_bytes(secrets.token_bytes(32)); p.chmod(0o600)"
 ```
 
-Back up `master.key` with `state.db`. If both are lost, users must sign in again and save new API keys.
+Back up `state.db`, `databases/config.db`, and `master.key` together, see [Backup](operations.md#backup). If the key is lost, users must sign in again and save new API keys.
 
 ## Immich API Keys
 

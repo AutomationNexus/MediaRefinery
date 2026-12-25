@@ -156,14 +156,8 @@ The user still needs an active model. Without one, auto-scan stays on, starts no
 
 If `/data/master.key` is lost, encrypted Immich session tokens and stored API keys cannot be recovered. Users must sign in again and save new API keys after a fresh setup or restore.
 
-Back up `/data/state.db` and `/data/master.key` together.
+Back up `/data/state.db`, `/data/databases/config.db`, and `/data/master.key` together, see [Backup](operations.md#backup).
 
 ## Upgrade Starts With Empty State
 
-If you upgraded from an older service install that used `/data/state-v2.db`, set:
-
-```bash
-Rename `/data/state-v2.db` to `/data/state.db` while the service is stopped.
-```
-
-or stop the service and rename the file to `/data/state.db`. Keep the matching `master.key`.
+If you upgraded from an older service install that used `/data/state-v2.db`, stop the service and rename the file to `/data/state.db`. Keep the matching `master.key`.
