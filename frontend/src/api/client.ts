@@ -716,12 +716,15 @@ export async function getSystemConfig(): Promise<SystemConfig> {
 export async function patchSystemConfig(
   keyPath: string,
   value: unknown,
-): Promise<void> {
+): Promise<{ restartRequired: boolean }> {
   const r = await csrfFetch(`/api/admin/config/${encodeURIComponent(keyPath)}`, {
     method: "PATCH",
     body: JSON.stringify({ value }),
   });
   if (!r.ok) {
-    throw new ApiError(r.status, "generic", `patch system config (${r.status})`);
+    const detail = await errorDetail(r);
+    throw new ApiError(r.status, "generic", detail ?? `patch system config (${r.status})`);
   }
+  const data = (await r.json()) as { restart_required?: boolean };
+  return { restartRequired: data.restart_required === true };
 }

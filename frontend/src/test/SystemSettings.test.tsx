@@ -3,11 +3,18 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import SystemSettingsPanel from "../pages/dashboard/settings/SystemSettingsPanel";
 
-function mockServer(status: number, config: Record<string, unknown> = {}) {
+function mockServer(
+  status: number,
+  config: Record<string, unknown> = {},
+  patch: { status: number; body: unknown } = {
+    status: 200,
+    body: { restart_required: true },
+  },
+) {
   const fetchMock = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) =>
     (init?.method ?? "GET") === "GET"
       ? new Response(JSON.stringify(config), { status })
-      : new Response("{}", { status: 200 }),
+      : new Response(JSON.stringify(patch.body), { status: patch.status }),
   );
   vi.stubGlobal("fetch", fetchMock);
   return fetchMock;
@@ -35,8 +42,7 @@ describe("System settings", () => {
   it("saves with the CSRF header, leaves demo mode alone and names the restart", async () => {
     const fetchMock = mockServer(200, { demo_mode: true, login_rate_per_min: 5 });
     render(<SystemSettingsPanel />);
-    expect(await screen.findByText(/restart the service after you save/)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Save system settings" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Save system settings" }));
 
     expect(await screen.findByRole("status")).toHaveTextContent(/Restart MediaRefinery/);
     const patches = fetchMock.mock.calls.filter(([, init]) => init?.method === "PATCH");
@@ -47,6 +53,27 @@ describe("System settings", () => {
       expect(String(url)).not.toContain("demo_mode");
       expect(new Headers(init?.headers).get("X-CSRF-Token")).toBe("csrf-token");
     }
+  });
+
+  it("asks for no restart when the server does not", async () => {
+    mockServer(200, {}, { status: 200, body: { restart_required: false } });
+    render(<SystemSettingsPanel />);
+    await userEvent.click(await screen.findByRole("button", { name: "Save system settings" }));
+    expect(await screen.findByRole("status")).toHaveTextContent(/^Saved\.$/);
+    expect(screen.queryByText(/restart/i)).not.toBeInTheDocument();
+  });
+
+  it("says in words which value the server refused", async () => {
+    mockServer(200, {}, {
+      status: 422,
+      body: { detail: "immich_base_url must be an http or https URL" },
+    });
+    render(<SystemSettingsPanel />);
+    await userEvent.click(await screen.findByRole("button", { name: "Save system settings" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Immich base URL must be an http or https URL.",
+    );
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
 
   it("says that only an admin can see the settings", async () => {

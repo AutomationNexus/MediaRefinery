@@ -25,10 +25,33 @@ const defaultOcr = (): Ocr => ({
   max_text_chars: 20000,
 });
 
+const FIELD_LABELS: Record<string, string> = {
+  immich_base_url: "settings.system.immich_url",
+  base_url: "settings.system.base_url",
+  trusted_proxies: "settings.system.trusted_proxies",
+  auto_scan_enabled: "settings.system.auto_scan",
+  session_ttl_seconds: "settings.system.session_ttl",
+  revalidate_interval_seconds: "settings.system.revalidate",
+  login_rate_per_min: "settings.system.login_rate",
+  "media_sampling.enabled": "settings.system.sampling.enabled",
+  "media_sampling.max_frames": "settings.system.sampling.max_frames",
+  "ocr.enabled": "settings.system.ocr.enabled",
+  "ocr.max_inputs": "settings.system.ocr.max_inputs",
+};
+
+// The server names the setting by its key; show the label of the field.
+function refusedText(key: string, detail: string): string {
+  const field = t(FIELD_LABELS[key] ?? key);
+  const reason = detail.startsWith(`${key} `)
+    ? `${field} ${detail.slice(key.length + 1)}`
+    : `${field}: ${detail}`;
+  return t("settings.system.error.refused", { reason });
+}
+
 export default function SystemSettingsPanel() {
   const [form, setForm] = useState<SystemConfig | null>(null);
   const [saving, setSaving] = useState(false);
-  const [savedFlash, setSavedFlash] = useState(false);
+  const [savedText, setSavedText] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -88,7 +111,8 @@ export default function SystemSettingsPanel() {
     if (!form) return;
     setSaving(true);
     setError(null);
-    setSavedFlash(false);
+    setSavedText(null);
+    let key = "";
     try {
       const patches: Array<[string, unknown]> = [
         ["immich_base_url", form.immich_base_url],
@@ -106,12 +130,19 @@ export default function SystemSettingsPanel() {
         ["ocr.enabled", form.ocr?.enabled ?? true],
         ["ocr.max_inputs", form.ocr?.max_inputs ?? 4],
       ];
-      for (const [key, value] of patches) {
-        await patchSystemConfig(key, value);
+      let restart = false;
+      for (const [name, value] of patches) {
+        key = name;
+        const saved = await patchSystemConfig(name, value);
+        restart ||= saved.restartRequired;
       }
-      setSavedFlash(true);
-    } catch {
-      setError(t("settings.system.error.save"));
+      setSavedText(t(restart ? "settings.system.saved_restart" : "settings.saved"));
+    } catch (err) {
+      setError(
+        err instanceof ApiError && err.status === 422
+          ? refusedText(key, err.message)
+          : t("settings.system.error.save"),
+      );
     } finally {
       setSaving(false);
     }
@@ -276,9 +307,9 @@ export default function SystemSettingsPanel() {
           {error}
         </p>
       )}
-      {savedFlash && (
+      {savedText !== null && (
         <p role="status" className="text-sm text-emerald-700 dark:text-emerald-400">
-          {t("settings.system.saved")}
+          {savedText}
         </p>
       )}
 

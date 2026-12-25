@@ -315,7 +315,7 @@ const en: Record<string, string> = {
 
   "settings.system.title": "System settings",
   "settings.system.body":
-    "Deployment-wide options stored in config.db on the server. MediaRefinery reads them when it starts: restart the service after you save a change.",
+    "Deployment-wide options stored in config.db on the server.",
   "settings.system.immich_url": "Immich base URL",
   "settings.system.base_url": "Public MediaRefinery URL",
   "settings.system.trusted_proxies": "Trusted proxy IPs (comma-separated)",
@@ -334,10 +334,11 @@ const en: Record<string, string> = {
   "settings.system.ocr.enabled": "Enable local OCR",
   "settings.system.ocr.max_inputs": "Max preview images per OCR call",
   "settings.system.save": "Save system settings",
-  "settings.system.saved": "Saved. Restart MediaRefinery to apply the changes.",
+  "settings.system.saved_restart": "Saved. Restart MediaRefinery to apply the changes.",
   "settings.system.admin_only": "Only an admin can see the system settings.",
   "settings.system.error.load": "Could not load system settings.",
   "settings.system.error.save": "Could not save system settings.",
+  "settings.system.error.refused": "Could not save all settings. {reason}.",
 
   "settings.danger.title": "Danger zone",
   "settings.danger.body":
