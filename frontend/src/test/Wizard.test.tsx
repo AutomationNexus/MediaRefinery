@@ -362,3 +362,11 @@ describe("API key check without an answer from Immich", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(/Immich did not answer/);
   });
 });
+
+describe("Key step with a model already there", () => {
+  it("offers no way back", async () => {
+    render(<Wizard phase="install" hasModel />);
+    expect(await screen.findByLabelText("Immich API key")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Back" })).not.toBeInTheDocument();
+  });
+});

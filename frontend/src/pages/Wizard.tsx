@@ -461,14 +461,17 @@ function InstallSteps({
           </p>
         ) : null}
         <Footer>
-          <button
-            type="button"
-            onClick={back}
-            disabled={apiKeyBusy}
-            className={secondaryBtn}
-          >
-            {t("wizard.back")}
-          </button>
+          {/* Without a chosen model the earlier steps have nothing to show. */}
+          {selected !== null && (
+            <button
+              type="button"
+              onClick={back}
+              disabled={apiKeyBusy}
+              className={secondaryBtn}
+            >
+              {t("wizard.back")}
+            </button>
+          )}
           {!apiKeySaved ? (
             <button
               type="button"
