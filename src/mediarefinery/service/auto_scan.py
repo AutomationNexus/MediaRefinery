@@ -14,6 +14,10 @@ Immich returns the assets of the asked moment too, so the ids seen at
 that moment are stored and dropped at the next tick. The stored moment
 moves on only when nothing new was found or a scan really started.
 
+A scan that started may still fail, for one asset or as a whole. Every scan
+looks at all assets without a result, so nothing has to be polled again: the
+stored failures decide when one more scan starts (see ``RETRY_AFTER``).
+
 Privacy / security invariants (threat-model T13, T15):
 
 - The user's stored Immich API key is decrypted into a single local for
@@ -23,8 +27,9 @@ Privacy / security invariants (threat-model T13, T15):
   event produced per tick is ``auto_scan.tick`` with counts only
   (no per-asset detail). The dispatched scan run records per-asset
   decisions through the existing scanner / runner pipeline.
-- 401 from Immich (API key rejected) flips ``enabled=FALSE`` for the
-  user and stops the per-user retry loop until they switch it on again.
+- 401 from Immich (API key rejected) in two polls in a row flips
+  ``enabled=FALSE`` for the user and stops the per-user retry loop until
+  they switch it on again.
 - 5xx / network errors leave the stored moment and ``enabled``
   untouched so the next tick retries from there.
 """
@@ -46,7 +51,7 @@ from . import runner as _runner
 from . import scheduler as _scheduler
 from .production import MissingUserApiKey, latest_user_api_key
 from .security import AesGcmCipher
-from .state_store import StateStore
+from .state_store import StateStore, UserScopedState
 
 if TYPE_CHECKING:
     from .runner import RunnerFactories
@@ -59,6 +64,14 @@ MAX_INTERVAL_MINUTES = 1440
 COORDINATOR_INTERVAL_SECONDS = 60
 MAX_PAGES_PER_TICK = 10
 SEARCH_METADATA_PATH = "/api/search/metadata"
+# When failed work is tried again, counted from its first failure. After the
+# last time it waits for a scan that starts for another reason.
+RETRY_AFTER = (
+    timedelta(minutes=1),
+    timedelta(hours=1),
+    timedelta(hours=4),
+    timedelta(hours=12),
+)
 
 
 def clamp_interval(value: int) -> int:
@@ -95,16 +108,36 @@ def _iso(value: datetime) -> str:
     return value.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def _parse_utc(value: str) -> datetime:
+    moment = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    return moment if moment.tzinfo is not None else moment.replace(tzinfo=UTC)
+
+
 def _is_due(last_run_at: str | None, interval_minutes: int, now: datetime) -> bool:
     if last_run_at is None:
         return True
     try:
-        last = datetime.fromisoformat(last_run_at.replace("Z", "+00:00"))
+        last = _parse_utc(last_run_at)
     except ValueError:
         return True
-    if last.tzinfo is None:
-        last = last.replace(tzinfo=UTC)
     return (now - last) >= timedelta(minutes=interval_minutes)
+
+
+def _retry_is_due(scoped: UserScopedState, now: datetime) -> bool:
+    """Return whether failed work waits for a scan.
+
+    Any scan that starts uses up the retry times before it, because it looks at
+    every asset without a result.
+    """
+    last_start, failures = scoped.scan_failures()
+    if last_start is None:
+        return False
+    started = _parse_utc(last_start)
+    return any(
+        started < _parse_utc(failed_at) + wait <= now
+        for failed_at in failures
+        for wait in RETRY_AFTER
+    )
 
 
 def _dispatch_scan(
@@ -229,8 +262,8 @@ def run_user_tick(
     Decrypts the user's stored API key, walks ``/api/search/metadata``
     pages until exhausted or until ``max_pages`` is reached, and
     dispatches a scan if there is an asset that is neither remembered
-    from the last tick nor analysed yet. The API key is rebound to
-    ``None`` in the ``finally`` block.
+    from the last tick nor analysed yet, or if failed work is due again.
+    The API key is rebound to ``None`` in the ``finally`` block.
     """
     moment = now or _now_utc()
     now_iso = _iso(moment)
@@ -273,7 +306,8 @@ def run_user_tick(
             if response.status_code == 401:
                 status = "error"
                 error_code = "api_key_rejected"
-                disable = True
+                # Immich may refuse a good key once, for example while it starts.
+                disable = scoped.get_auto_scan()["last_error_code"] == error_code
                 break
             if response.status_code >= 500:
                 status = "error"
@@ -305,7 +339,9 @@ def run_user_tick(
             )
 
         # Pages left over at the cap may hold new assets; the scan looks at all.
-        if status == "ok" and (new_ids or page is not None):
+        if status == "ok" and (
+            new_ids or page is not None or _retry_is_due(scoped, moment)
+        ):
             if dispatch is not None:
                 submitted_run_id = dispatch(store, user_id)
             else:
@@ -388,6 +424,8 @@ def coordinator_tick(
     rows = store.list_enabled_auto_scan()
     outcomes: list[TickOutcome] = []
     for row in rows:
+        if store.stopping.is_set():
+            break
         interval = clamp_interval(int(row["interval_minutes"]))
         if not _is_due(row["last_run_at"], interval, moment):
             continue
@@ -405,6 +443,8 @@ def coordinator_tick(
                 now=moment,
             )
         except sqlite3.Error:
+            if store.stopping.is_set():
+                break
             log.exception(
                 "auto-scan tick database error",
                 extra={"event": "auto_scan.db_error", "user_id": row["user_id"]},
@@ -414,6 +454,8 @@ def coordinator_tick(
             # One user's failure must not affect others. Re-raise of
             # SystemExit / KeyboardInterrupt is preserved by Python's
             # default behaviour above the bare Exception clause.
+            if store.stopping.is_set():
+                break
             log.exception(
                 "auto-scan tick failed",
                 extra={"event": "auto_scan.tick_failed", "user_id": row["user_id"]},
@@ -437,13 +479,18 @@ def make_coordinator_callable(
         factories = (
             runner_factories_provider() if runner_factories_provider else None
         )
-        coordinator_tick(
-            store=store,
-            cipher=cipher,
-            immich_client=immich_client,
-            base_url=base_url,
-            runner_factories=factories,
-        )
+        try:
+            coordinator_tick(
+                store=store,
+                cipher=cipher,
+                immich_client=immich_client,
+                base_url=base_url,
+                runner_factories=factories,
+            )
+        except sqlite3.ProgrammingError:
+            # The store is closed when the service stops during a tick.
+            if not store.stopping.is_set():
+                raise
 
     return _tick
 

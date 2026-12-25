@@ -384,6 +384,8 @@ class StateStore:
         self._connections: dict[threading.Thread, sqlite3.Connection] = {}
         self._connections_lock = threading.Lock()
         self._closed = False
+        # Set when the service stops: scans end early and no new one starts.
+        self.stopping = threading.Event()
 
     @property
     def _conn(self) -> sqlite3.Connection:
@@ -681,10 +683,10 @@ class StateStore:
 
     @_atomic
     def fail_interrupted_runs(self) -> int:
-        """Mark runs left as running by an earlier process as failed.
+        """Mark all runs that are still running as failed.
 
-        Only for the start of the service, when no scan can be running yet.
-        Returns the number of runs changed.
+        Only for the start of the service, when no scan can be running yet, and
+        for its end. Returns the number of runs changed.
         """
         rows = self._conn.execute(
             "SELECT id, user_id FROM runs WHERE status = 'running'"
@@ -1896,6 +1898,51 @@ class UserScopedState:
         )
         return cursor.fetchone() is not None
 
+    def scan_failures(self) -> tuple[str | None, list[str]]:
+        """Return the start of the last run and when open failures began.
+
+        An asset counts from its first error after its last result. Failed runs
+        count from the first one after the last completed run; a failed run that
+        still stored results starts the count again. The list is empty while a
+        run is active.
+        """
+        last = self._conn.execute(
+            "SELECT status, started_at FROM runs WHERE user_id = ? "
+            "ORDER BY id DESC LIMIT 1",
+            (self._user_id,),
+        ).fetchone()
+        if last is None:
+            return None, []
+        if last["status"] == "running":
+            return str(last["started_at"]), []
+        # The runner stores no checksum for an asset that failed.
+        rows = self._conn.execute(
+            """
+            SELECT MIN(e.at) AS failed_at FROM errors AS e
+            JOIN assets AS a
+                ON a.user_id = e.user_id AND a.asset_id = e.asset_id
+            LEFT JOIN asset_analysis AS n
+                ON n.user_id = a.user_id AND n.asset_id = a.asset_id
+            WHERE e.user_id = :user AND a.immich_checksum_or_version IS NULL
+                AND e.at > COALESCE(n.analyzed_at, '')
+            GROUP BY e.asset_id
+            UNION
+            SELECT MIN(ended_at) FROM runs
+            WHERE user_id = :user AND status = 'failed'
+                AND id > (
+                    SELECT COALESCE(MAX(id), 0) FROM runs
+                    WHERE user_id = :user AND status = 'completed'
+                )
+                AND ended_at >= (
+                    SELECT COALESCE(MAX(analyzed_at), '') FROM asset_analysis
+                    WHERE user_id = :user
+                )
+            """,
+            {"user": self._user_id},
+        ).fetchall()
+        failures = [str(row["failed_at"]) for row in rows if row["failed_at"]]
+        return str(last["started_at"]), failures
+
     def runs_started_today(self, *, since_iso: str) -> int:
         """Return the number of runs started today.
 
@@ -2322,7 +2369,7 @@ class UserScopedState:
         }
 
     def set_auto_scan(self, *, enabled: bool, interval_minutes: int) -> None:
-        """Set auto scan.
+        """Set auto scan. Switching it on clears the result of the last poll.
 
         Parameters
         ----------
@@ -2340,6 +2387,10 @@ class UserScopedState:
             ON CONFLICT(user_id) DO UPDATE SET
                 enabled = excluded.enabled,
                 interval_minutes = excluded.interval_minutes,
+                last_status = CASE WHEN excluded.enabled > enabled
+                    THEN NULL ELSE last_status END,
+                last_error_code = CASE WHEN excluded.enabled > enabled
+                    THEN NULL ELSE last_error_code END,
                 updated_at = CURRENT_TIMESTAMP
             """,
             (self._user_id, int(enabled), int(interval_minutes)),

@@ -161,7 +161,8 @@ Immich 2.7.5 does not expose outbound webhooks for new assets. MediaRefinery the
 - Polling calls Immich `POST /api/search/metadata` with the user's stored API key and asks for assets by upload time (`createdAfter`). A logout does not stop it.
 - A scan starts only when there is an asset that is not analysed yet. It skips assets that already have a result for the same checksum and model. A scan started by hand looks at every asset; use it after changing categories, policies, or the OCR or subtype model.
 - The remembered upload time moves on only when nothing new was found or the scan really started. A refused scan is tried again at the next poll.
-- 401 (API key rejected) disables that user's auto-scan setting.
+- When a scan fails, is cut off by a restart, or gets an error for some assets, the next poll starts another scan, and further ones follow about 1, 4 and 12 hours after the first failure. An asset that always fails causes at most these four extra scans. After that it is tried again whenever another scan runs. All scans count towards the daily limit.
+- 401 (API key rejected) in two polls in a row disables that user's auto-scan setting. After the first one it stays on and shows `api_key_rejected`.
 - 5xx and network errors keep the remembered upload time unchanged so the next tick retries.
 
 Auto-scan dispatches through the same production runner factories as manual scans. A user must have an active installed model and a stored Immich API key; otherwise the coordinator skips that user and waits for the next due window (`last_error_code` `no_active_model` or `api_key_required`).

@@ -82,7 +82,7 @@ Immich `2.7.5` does not expose outbound webhooks for newly uploaded assets. Medi
 - `page` and `size`
 - up to 10 pages per tick
 
-401 disables that user's auto-scan setting. Network and 5xx failures keep the remembered upload time unchanged.
+401 in two polls in a row disables that user's auto-scan setting. Network and 5xx failures keep the remembered upload time unchanged.
 
 ## Readiness Behavior
 
