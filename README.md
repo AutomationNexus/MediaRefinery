@@ -39,20 +39,29 @@ MediaRefinery is ready for self-hosted review workflows, but classification, OCR
 The published image is available from GHCR:
 
 ```bash
-docker run --rm \
+docker run -d \
   --name mediarefinery \
   -p 8765:8765 \
   -v mediarefinery_data:/data \
   ghcr.io/automationnexus/mediarefinery:latest
 ```
 
-Open `http://localhost:8765`, complete the setup wizard, then set **Immich URL** and **public base URL** in system settings and restart the container (`config.db` is seeded on first boot under `/data/databases/`). If Immich is not at `http://immich:2283`, set its URL before the first sign-in, see [installation](docs/getting-started/installation.md#docker-compose).
+Tell MediaRefinery where Immich is. Sign-in needs Immich, so do this before you open the dashboard. Put in your own address:
+
+```bash
+docker exec mediarefinery python -c "from pathlib import Path; from mediarefinery.settings.load import ensure_config_db_seeded; ensure_config_db_seeded(Path('/data')).upsert('system.immich_base_url', 'https://immich.example.com')"
+docker restart mediarefinery
+```
+
+Open `http://localhost:8765` and complete the setup wizard. When you use another address for the dashboard, set the **public base URL** in the system settings and restart the container.
 
 For a Compose-based local setup:
 
 ```bash
 docker compose -f templates/docker-compose.example.yml up -d --build
 ```
+
+Then set the Immich address with the same two commands.
 
 Read [docs/getting-started/installation.md](docs/getting-started/installation.md) before using the service for real users, especially the notes about `/data`, `config.db`, `master.key`, HTTPS, and upgrades.
 
@@ -84,7 +93,7 @@ A copy of `state.db` taken while MediaRefinery runs is not a complete backup: th
 |------|----------|
 | Documentation hub | [docs/README.md](docs/README.md) |
 | Install or upgrade | [docs/getting-started/installation.md](docs/getting-started/installation.md) |
-| Configure environment and dashboard settings | [docs/admin/configuration.md](docs/admin/configuration.md) |
+| Configure system and dashboard settings | [docs/admin/configuration.md](docs/admin/configuration.md) |
 | Use the dashboard | [docs/guides/dashboard.md](docs/guides/dashboard.md) |
 | Manage classifier, OCR, and subtype models | [docs/guides/models.md](docs/guides/models.md) |
 | Operate backups, health checks, and production settings | [docs/admin/operations.md](docs/admin/operations.md) |

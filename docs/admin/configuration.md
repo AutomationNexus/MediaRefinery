@@ -5,7 +5,7 @@ MediaRefinery has two configuration layers:
 - **System settings** in SQLite (`/data/databases/config.db`) — Immich URL, public base URL, trusted proxies, demo mode, auto-scan, media sampling, OCR, and session rate limits;
 - **Per-user settings** in SQLite (`/data/state.db`) — categories, policies, API keys, and auto-scan preferences.
 
-The encryption master key lives at `/data/master.key` (created on first boot). Operators do not set application behaviour via environment variables. Use the dashboard (admin system settings) or the one-shot YAML import CLI. Compose files only need volumes and ports.
+The encryption master key lives at `/data/master.key` (created on first boot). Operators do not set application behaviour via environment variables. Use the dashboard (admin system settings), or change a setting on the server. Compose files only need volumes and ports.
 
 Do not commit `.env`, API keys, SQLite files, logs, thumbnails, frames, model weights, or user media.
 
@@ -55,12 +55,7 @@ A wrong type or an unknown key is refused. `system.demo_mode` and `system.media_
 Use this for the settings above that the web refuses, and for the Immich URL before the first sign-in. Sign-in needs Immich, so the right URL must be there first.
 
 ```bash
-docker exec mediarefinery python -c "
-from pathlib import Path
-from mediarefinery.settings.load import ensure_config_db_seeded
-repo = ensure_config_db_seeded(Path('/data'))
-repo.upsert('system.immich_base_url', 'https://immich.example.com')
-"
+docker exec mediarefinery python -c "from pathlib import Path; from mediarefinery.settings.load import ensure_config_db_seeded; ensure_config_db_seeded(Path('/data')).upsert('system.immich_base_url', 'https://immich.example.com')"
 docker restart mediarefinery
 ```
 
@@ -75,15 +70,11 @@ docker restart mediarefinery
 
 **Demo / smoke testing**
 
-1. [On the server](#change-a-setting-on-the-server), set `system.demo_mode` to `True`.
-2. Set `system.immich_base_url` to any placeholder (for example `http://demo.invalid`).
-3. Restart the service.
+Demo mode can only be set on the server. The commands are in [Demo Mode](../getting-started/installation.md#demo-mode).
 
 **Migrating from legacy `MR_*` env**
 
-```bash
-mediarefinery config import-yaml /path/to/old-config.yml --data-dir /data
-```
+See [Migrating from `MR_*` environment variables](../getting-started/installation.md#migrating-from-mr_-environment-variables).
 
 YAML and `templates/config*.yml` are import-only — the running service reads `config.db`, not YAML on disk.
 
@@ -190,4 +181,4 @@ This does not delete the Immich account or Immich media.
 
 ## Compose / orchestration only
 
-Docker Compose examples should mount a persistent `/data` volume. They should not require `MR_IMMICH_BASE_URL` or other retired app env vars — configure those in `config.db` after first boot (or seed before start via `import-yaml`).
+Docker Compose examples should mount a persistent `/data` volume. They should not require `MR_IMMICH_BASE_URL` or other retired app env vars — set those in `config.db` after first boot with [the command for the server](#change-a-setting-on-the-server) or in the dashboard.

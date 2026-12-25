@@ -29,9 +29,10 @@ def build_parser() -> argparse.ArgumentParser:
         prog="mediarefinery",
         description="Local-first media triage companion for Immich.",
         epilog=(
-            "Common commands: mediarefinery config validate, "
-            "mediarefinery doctor, mediarefinery scan --dry-run, "
-            "mediarefinery report"
+            "Common commands: python -m mediarefinery config validate, "
+            "python -m mediarefinery doctor, "
+            "python -m mediarefinery scan --dry-run, "
+            "python -m mediarefinery report"
         ),
     )
     subparsers = parser.add_subparsers(dest="command")
