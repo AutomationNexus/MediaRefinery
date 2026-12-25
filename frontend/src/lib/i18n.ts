@@ -206,21 +206,21 @@ const en: Record<string, string> = {
   "runs.detail.outcome.dry": "only recorded",
   "runs.detail.empty": "This run recorded no actions.",
   "runs.detail.error.auth_failed":
-    "Immich did not accept the API key. Store a new key in the settings.",
+    "Immich did not accept the API key. Store a new key in the settings. With auto-scan (Settings tab) switched on, your next upload to Immich starts a new scan.",
   "runs.detail.error.missing_api_key":
-    "No Immich API key is stored. Add one in the settings.",
+    "No Immich API key is stored. Add one in the settings. With auto-scan (Settings tab) switched on, your next upload to Immich starts a new scan.",
   "runs.detail.error.missing_base_url":
     "The Immich URL is not set. Ask your administrator to set it in the system settings.",
   "runs.detail.error.network_unreachable":
-    "Immich could not be reached. Check that Immich is running, then start a new scan.",
+    "Immich could not be reached. Check that Immich is running. With auto-scan (Settings tab) switched on, your next upload to Immich starts a new scan.",
   "runs.detail.error.request_failed":
-    "Immich answered with an error. Check that Immich is running, then start a new scan.",
+    "Immich answered with an error. Check that Immich is running. With auto-scan (Settings tab) switched on, your next upload to Immich starts a new scan.",
   "runs.detail.error.unavailable":
-    "Immich could not be reached or answered with an error. Check that Immich is running, then start a new scan.",
+    "Immich could not be reached or answered with an error. Check that Immich is running. With auto-scan (Settings tab) switched on, your next upload to Immich starts a new scan.",
   "runs.detail.error.internal_error":
-    "Something went wrong inside MediaRefinery. Start a new scan. If it fails again, ask your administrator to check the server log.",
+    "Something went wrong inside MediaRefinery. With auto-scan (Settings tab) switched on, your next upload to Immich starts a new scan. If it fails again, ask your administrator to check the server log.",
   "runs.detail.error.interrupted":
-    "The run was interrupted because MediaRefinery stopped. Start a new scan.",
+    "The run was interrupted because MediaRefinery stopped. With auto-scan (Settings tab) switched on, your next upload to Immich starts a new scan.",
   "runs.detail.error.unknown": "The run failed: {code}",
 
   "audit.title": "Audit log",

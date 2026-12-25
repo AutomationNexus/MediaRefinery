@@ -58,3 +58,19 @@ describe("Run detail", () => {
     },
   );
 });
+
+describe("Run detail advice", () => {
+  it.each([
+    "immich_auth_failed",
+    "immich_missing_api_key",
+    "immich_network_unreachable",
+    "immich_request_failed",
+    "immich_unavailable",
+    "internal_error",
+    "interrupted",
+  ])("points to auto-scan, not to a scan button: %s", async (code) => {
+    renderRun(JSON.stringify({ error_code: code }));
+    expect(await screen.findByText(/auto-scan \(Settings tab\)/i)).toBeInTheDocument();
+    expect(screen.queryByText(/start a new scan\./i)).not.toBeInTheDocument();
+  });
+});
