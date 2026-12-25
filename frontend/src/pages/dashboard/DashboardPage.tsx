@@ -15,6 +15,7 @@ import RunsList from "./RunsList";
 import AssetsList from "./assets/AssetsList";
 import EventsTab from "./EventsTab";
 import ModelsTab from "./ModelsTab";
+import ApiKeyPanel from "./settings/ApiKeyPanel";
 import AutoScanPanel from "./settings/AutoScanPanel";
 import DangerZone from "./settings/DangerZone";
 import SystemSettingsPanel from "./settings/SystemSettingsPanel";
@@ -208,6 +209,7 @@ export default function DashboardPage({ me, onLoggedOut }: Props) {
               {me.is_admin && <SystemSettingsPanel />}
               <CategoriesEditor />
               <PoliciesEditor />
+              <ApiKeyPanel />
               <AutoScanPanel />
               <UnlockPanel />
               <DangerZone me={me} onLoggedOut={onLoggedOut} />

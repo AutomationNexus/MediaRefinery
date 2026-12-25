@@ -226,6 +226,17 @@ const en: Record<string, string> = {
   "settings.saved": "Saved.",
   "settings.invalid_json": "That isn't valid JSON.",
 
+  "settings.api_key.title": "Immich API key",
+  "settings.api_key.body":
+    "Scans read your Immich library with this key. It is encrypted on this server and checked before it is saved. A new key replaces the old one from the next scan on; delete the old key in Immich so that it cannot be used any more.",
+  "settings.api_key.none": "No key is stored yet.",
+  "settings.api_key.current": "A key is stored since {created_at}.",
+  "settings.api_key.not_needed": "This server runs in demo mode and needs no API key.",
+  "settings.api_key.label": "New Immich API key",
+  "settings.api_key.saved": "API key saved.",
+  "settings.api_key.error.load": "Could not load the stored key's status.",
+  "settings.api_key.error.save": "Could not save the API key.",
+
   "settings.unlock.title": "Reverse Locked Folder moves",
   "settings.unlock.body":
     "Runs that moved assets into your Immich Locked Folder are listed below. Reversing requires your Immich Locked Folder PIN; the PIN is sent only for this request and is never stored.",
