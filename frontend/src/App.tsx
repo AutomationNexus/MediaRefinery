@@ -9,6 +9,7 @@ import {
   getApiKeyStatus,
   getInstalledModels,
   getMe,
+  logout,
   onSessionExpired,
 } from "./api/client";
 import LoginPage from "./pages/LoginPage";
@@ -133,6 +134,32 @@ export default function App() {
     (m) => m.active && (m.present_on_disk || !realScans),
   );
   const apiKeysReady = !realScans || snapshot.apiKeyStatus.api_keys.length > 0;
+  // Only an admin may install a model; the wizard would refuse every step.
+  if (!modelReady && !snapshot.me.is_admin) {
+    const signOut = async () => {
+      try {
+        await logout();
+      } catch {
+        // The next load shows whether the session is still there.
+      }
+      await refresh();
+    };
+    const button =
+      "rounded border border-slate-300 px-3 py-2 text-sm hover:bg-slate-100 dark:border-slate-600 dark:hover:bg-slate-700";
+    return (
+      <main className="flex min-h-screen flex-col items-center justify-center gap-4 px-4">
+        <p className="text-sm">{t("app.no_model")}</p>
+        <div className="flex gap-2">
+          <button type="button" onClick={refresh} className={button}>
+            {t("app.retry")}
+          </button>
+          <button type="button" onClick={signOut} className={button}>
+            {t("dashboard.logout")}
+          </button>
+        </div>
+      </main>
+    );
+  }
   if (!modelReady || !apiKeysReady) {
     return (
       <Wizard

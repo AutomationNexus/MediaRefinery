@@ -247,3 +247,31 @@ describe("Dashboard tabs", () => {
     await expectSelected("Settings");
   });
 });
+
+describe("No model", () => {
+  it("tells a user who is not an admin to ask one, without the wizard", async () => {
+    const answers: Record<string, Answer> = {
+      ...BASE,
+      "GET /api/me": {
+        status: 200,
+        body: { user_id: "u2", email: "bob@x.invalid", name: "Bob", is_admin: false },
+      },
+      "GET /api/models": { status: 200, body: { installed: [] } },
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+        const answer = answers[`${init?.method ?? "GET"} ${String(url)}`];
+        return new Response(JSON.stringify(answer?.body ?? {}), {
+          status: answer?.status ?? 404,
+        });
+      }),
+    );
+    render(<App />);
+    expect(
+      await screen.findByText("No model is installed yet. Ask your administrator to install one."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sign out" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /install/i })).not.toBeInTheDocument();
+  });
+});
