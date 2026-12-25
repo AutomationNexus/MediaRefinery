@@ -193,7 +193,7 @@ export default function UnlockPanel() {
                 type="button"
                 onClick={submit}
                 disabled={busy || pin.length === 0}
-                className="rounded bg-amber-600 px-3 py-1 text-sm text-white hover:bg-amber-700 disabled:opacity-60"
+                className="rounded bg-amber-700 px-3 py-1 text-sm text-white hover:bg-amber-800 disabled:opacity-60"
               >
                 {busy ? t("settings.unlock.submitting") : t("settings.unlock.submit")}
               </button>

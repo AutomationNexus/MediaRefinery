@@ -2062,13 +2062,14 @@ class UserScopedState:
 
     # -- api keys ----------------------------------------------------
 
+    @_atomic
     def store_api_key(
         self,
         *,
         encrypted_key: bytes,
         label: str | None = None,
     ) -> int:
-        """Store api key.
+        """Store the API key of the user and delete the older ones.
 
         Parameters
         ----------
@@ -2079,6 +2080,13 @@ class UserScopedState:
         -------
         int
         """
+        # Zero the encrypted blobs first, then delete the rows.
+        self._conn.execute(
+            "UPDATE user_api_keys SET encrypted_key = zeroblob(length(encrypted_key)) "
+            "WHERE user_id = ?",
+            (self._user_id,),
+        )
+        self._conn.execute("DELETE FROM user_api_keys WHERE user_id = ?", (self._user_id,))
         cursor = self._conn.execute(
             """
             INSERT INTO user_api_keys(user_id, label, encrypted_key)
@@ -2086,7 +2094,6 @@ class UserScopedState:
             """,
             (self._user_id, label, encrypted_key),
         )
-        self._conn.commit()
         last_id = cursor.lastrowid
         assert last_id is not None  # INSERT just succeeded
         return int(last_id)
