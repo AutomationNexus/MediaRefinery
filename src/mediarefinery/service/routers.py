@@ -262,15 +262,17 @@ def build_auth_router() -> APIRouter:
         # First-user-becomes-admin bootstrap: if no admin exists yet,
         # promote this login to admin regardless of Immich isAdmin.
         # Subsequent logins inherit Immich isAdmin.
-        promote_first_admin = state.admin_count() == 0
-        state.upsert_user(
-            user_id=result.user_id,
-            email=result.email,
-            name=result.name,
-            is_admin=result.is_admin or promote_first_admin,
-        )
+        with state.write_transaction():
+            promote_first_admin = state.admin_count() == 0
+            state.upsert_user(
+                user_id=result.user_id,
+                email=result.email,
+                name=result.name,
+                is_admin=result.is_admin or promote_first_admin,
+            )
+            if promote_first_admin and not result.is_admin:
+                state.promote_to_admin(result.user_id)
         if promote_first_admin and not result.is_admin:
-            state.promote_to_admin(result.user_id)
             log.info(
                 "first user promoted to admin",
                 extra={"event": "bootstrap.first_admin", "user_id": result.user_id},

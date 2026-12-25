@@ -24,16 +24,24 @@ import hashlib
 import json as _json
 import re
 import sqlite3
+import threading
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
+from functools import wraps
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, Concatenate, ParamSpec, TypeVar, cast
 
 from ..analysis import analysis_summary
 from ._sql import build_sql, sql_placeholders
 
 SERVICE_SCHEMA_VERSION = 6
+
+BUSY_TIMEOUT_SECONDS = 5.0
+
+_P = ParamSpec("_P")
+_R = TypeVar("_R")
 
 SERVICE_SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS users (
@@ -267,8 +275,42 @@ class UserRecord:
     is_admin: bool
 
 
+class _Connection(sqlite3.Connection):
+    """Connection that gives the write lock back when a statement fails.
+
+    Without the rollback the transaction of the failed statement stays open,
+    and every other thread waits for it until its busy timeout ends.
+    """
+
+    def execute(self, *args: Any) -> sqlite3.Cursor:
+        """Run one statement; on a database error roll back and re-raise."""
+        try:
+            return super().execute(*args)
+        except sqlite3.Error:
+            if self.in_transaction:
+                self.rollback()
+            raise
+
+
+def _atomic(
+    method: Callable[Concatenate[Any, _P], _R],
+) -> Callable[Concatenate[Any, _P], _R]:
+    """Run a store method in one write transaction."""
+
+    @wraps(method)
+    def wrapper(self: Any, /, *args: _P.args, **kwargs: _P.kwargs) -> _R:
+        with self.write_transaction():
+            return method(self, *args, **kwargs)
+
+    return wrapper
+
+
 class StateStore:
     """Connection-owning state store for the service SQLite database.
+
+    Every thread gets its own connection, so results and transactions of two
+    threads never mix. The connection of a thread that has ended is closed
+    when another thread opens one; :meth:`close` closes all of them.
 
     Use :meth:`with_user` to read or write tenant-scoped data; never touch
     ``self._conn`` directly from outside this module.
@@ -284,15 +326,62 @@ class StateStore:
         self.path = Path(sqlite_path) if str(sqlite_path) != ":memory:" else sqlite_path
         if isinstance(self.path, Path):
             self.path.parent.mkdir(parents=True, exist_ok=True)
-            conn_target = str(self.path)
+            self._target = str(self.path)
         else:
-            conn_target = ":memory:"
-        # FastAPI runs sync routes in a threadpool; the connection must
-        # be reachable from request threads. SQLite serialises writers
-        # internally, which is fine for the single-replica service model.
-        self._conn = sqlite3.connect(conn_target, check_same_thread=False)
-        self._conn.row_factory = sqlite3.Row
-        self._conn.execute("PRAGMA foreign_keys = ON")
+            # Shared cache lets all threads see the same in-memory database.
+            self._target = f"file:mr-{uuid.uuid4().hex}?mode=memory&cache=shared"
+        self._connections: dict[threading.Thread, sqlite3.Connection] = {}
+        self._connections_lock = threading.Lock()
+        self._closed = False
+
+    @property
+    def _conn(self) -> sqlite3.Connection:
+        """Connection of the calling thread, opened on first use."""
+        thread = threading.current_thread()
+        conn = self._connections.get(thread)
+        if conn is not None:
+            return conn
+        with self._connections_lock:
+            if self._closed:
+                raise sqlite3.ProgrammingError("Cannot operate on a closed database.")
+            conn = self._open_connection()
+            for other in [t for t in self._connections if not t.is_alive()]:
+                self._connections.pop(other).close()
+            self._connections[thread] = conn
+        return conn
+
+    def _open_connection(self) -> sqlite3.Connection:
+        # Only the owning thread uses a connection, but another thread may
+        # have to close it.
+        conn = sqlite3.connect(
+            self._target,
+            timeout=BUSY_TIMEOUT_SECONDS,
+            check_same_thread=False,
+            factory=_Connection,
+            uri=not isinstance(self.path, Path),
+        )
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA foreign_keys = ON")
+        return conn
+
+    @contextmanager
+    def write_transaction(self) -> Iterator[None]:
+        """Hold the write lock, so that what was read is still true on write.
+
+        Commits at the end and rolls back on an error. Inside another
+        transaction of the same thread the block becomes part of that one.
+        """
+        conn = self._conn
+        if conn.in_transaction:
+            yield
+            return
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            yield
+            conn.commit()
+        except BaseException:
+            conn.rollback()
+            raise
 
     def initialize(self) -> None:
         # Forward migration is encoded in SERVICE_SCHEMA_SQL itself: every
@@ -312,6 +401,8 @@ class StateStore:
                 "newer release and has not been changed. Install that release "
                 "again, or restore a backup made before the upgrade."
             )
+        # WAL is stored in the file, so it is set only after the version check.
+        self._conn.execute("PRAGMA journal_mode = WAL")
         self._conn.executescript(SERVICE_SCHEMA_SQL)
         self._ensure_model_registry_v5_columns()
         self._conn.commit()
@@ -326,6 +417,7 @@ class StateStore:
         row = self._conn.execute("PRAGMA user_version").fetchone()
         return int(row[0])
 
+    @_atomic
     def upsert_user(
         self,
         *,
@@ -360,7 +452,6 @@ class StateStore:
             """,
             (user_id, email, name, int(is_admin)),
         )
-        self._conn.commit()
         return UserRecord(user_id=user_id, email=email, name=name, is_admin=is_admin)
 
     def admin_count(self) -> int:
@@ -375,6 +466,7 @@ class StateStore:
         )
         return int(cursor.fetchone()["c"])
 
+    @_atomic
     def promote_to_admin(self, user_id: str) -> None:
         """Promote to admin.
 
@@ -390,7 +482,6 @@ class StateStore:
         self._conn.execute(
             "UPDATE users SET is_admin = 1 WHERE user_id = ?", (user_id,)
         )
-        self._conn.commit()
 
     def get_setting(self, key: str) -> object | None:
         """Return setting.
@@ -541,16 +632,21 @@ class StateStore:
         The returned object refuses to act on rows belonging to other
         ``user_id`` values.
         """
-        return UserScopedState(self._conn, _validate_user_id(user_id))
+        return UserScopedState(self, _validate_user_id(user_id))
 
     def close(self) -> None:
-        """Close.
+        """Close the connections of all threads. The store stays closed."""
+        with self._connections_lock:
+            self._closed = True
+            while self._connections:
+                self._connections.popitem()[1].close()
 
-        Returns
-        -------
-        None
-        """
-        self._conn.close()
+    def close_thread_connection(self) -> None:
+        """Close the connection of the calling thread, if it has one."""
+        with self._connections_lock:
+            conn = self._connections.pop(threading.current_thread(), None)
+        if conn is not None:
+            conn.close()
 
     def _ensure_model_registry_v5_columns(self) -> None:
         rows = self._conn.execute("PRAGMA table_info(model_registry)").fetchall()
@@ -595,26 +691,32 @@ class StateStore:
 
 
 class UserScopedState:
-    """Per-tenant view over a :class:`StateStore` connection.
+    """Per-tenant view over a :class:`StateStore`.
 
     Every method either filters by ``user_id`` on read or stamps
     ``user_id`` on write. There is no unscoped read API exposed here.
     """
 
-    def __init__(self, conn: sqlite3.Connection, user_id: str) -> None:
+    def __init__(self, store: StateStore, user_id: str) -> None:
         """Initialize the instance.
 
         Parameters
         ----------
-        conn : sqlite3.Connection
+        store : StateStore
         user_id : str
 
         Returns
         -------
         None
         """
-        self._conn = conn
+        self._store = store
         self._user_id = user_id
+        self.write_transaction = store.write_transaction
+
+    @property
+    def _conn(self) -> sqlite3.Connection:
+        """Connection of the calling thread."""
+        return self._store._conn
 
     @property
     def user_id(self) -> str:
@@ -672,6 +774,7 @@ class UserScopedState:
         )
         return list(cursor.fetchall())
 
+    @_atomic
     def record_asset_analysis(
         self,
         *,
@@ -733,7 +836,6 @@ class UserScopedState:
             analysis=analysis,
             preserve_manual=True,
         )
-        self._conn.commit()
 
     def get_asset_analysis(self, asset_id: str) -> dict[str, Any] | None:
         """Return asset analysis.
@@ -862,6 +964,7 @@ class UserScopedState:
             event_id=event_id,
         )
 
+    @_atomic
     def rename_event_group(self, *, event_id: str, title: str) -> dict[str, Any]:
         """Rename event group.
 
@@ -887,7 +990,6 @@ class UserScopedState:
             """,
             (clean_title, self._user_id, event_id),
         )
-        self._conn.commit()
         after = self.get_event_group(event_id)
         self.write_audit(
             action="event.rename",
@@ -899,6 +1001,7 @@ class UserScopedState:
             raise LookupError(f"event {event_id} not found")
         return after
 
+    @_atomic
     def merge_event_groups(
         self,
         *,
@@ -967,7 +1070,6 @@ class UserScopedState:
                 """,
                 (_json.dumps(source, sort_keys=True), self._user_id, source_id),
             )
-        self._conn.commit()
         after = self.get_event_group(target_event_id)
         self.write_audit(
             action="event.merge",
@@ -984,6 +1086,7 @@ class UserScopedState:
             raise LookupError(f"event {target_event_id} not found")
         return after
 
+    @_atomic
     def split_event_group(
         self,
         *,
@@ -1061,7 +1164,6 @@ class UserScopedState:
             ),
             (new_event_id, self._user_id, *clean_asset_ids),
         )
-        self._conn.commit()
         after = self.get_event_group(new_event_id)
         self.write_audit(
             action="event.split",
@@ -1078,6 +1180,7 @@ class UserScopedState:
             raise LookupError(f"event {new_event_id} not found")
         return after
 
+    @_atomic
     def remove_asset_from_event(self, *, event_id: str, asset_id: str) -> None:
         """Remove asset from event.
 
@@ -1113,7 +1216,6 @@ class UserScopedState:
             """,
             (self._user_id, asset_id),
         )
-        self._conn.commit()
         self.write_audit(
             action="event.asset.remove",
             target_asset_id=asset_id,
@@ -1122,6 +1224,7 @@ class UserScopedState:
             details_json=_json.dumps({"event_id": event_id}, sort_keys=True),
         )
 
+    @_atomic
     def reset_event_group(self, *, event_id: str) -> dict[str, Any]:
         """Reset event group.
 
@@ -1168,7 +1271,6 @@ class UserScopedState:
                 """,
                 (self._user_id, event_id),
             )
-        self._conn.commit()
         self.write_audit(
             action="event.reset",
             before_state=event_id,
@@ -1391,6 +1493,7 @@ class UserScopedState:
 
     # -- runs --------------------------------------------------------
 
+    @_atomic
     def start_run(self, *, dry_run: bool, command: str) -> int:
         """Start run.
 
@@ -1410,7 +1513,6 @@ class UserScopedState:
             """,
             (self._user_id, int(dry_run), command),
         )
-        self._conn.commit()
         last_id = cursor.lastrowid
         assert last_id is not None  # INSERT just succeeded
         return int(last_id)
@@ -1749,6 +1851,7 @@ class UserScopedState:
 
     # -- audit -------------------------------------------------------
 
+    @_atomic
     def write_audit(
         self,
         *,
@@ -1792,7 +1895,6 @@ class UserScopedState:
                 details_json,
             ),
         )
-        self._conn.commit()
         last_id = cursor.lastrowid
         assert last_id is not None  # INSERT just succeeded
         return int(last_id)
@@ -1899,6 +2001,7 @@ class UserScopedState:
 
     # -- asset overrides ---------------------------------------------
 
+    @_atomic
     def set_asset_override(
         self,
         *,
@@ -1930,7 +2033,6 @@ class UserScopedState:
             """,
             (self._user_id, asset_id, category_id, reason),
         )
-        self._conn.commit()
         return before
 
     def get_asset_override(self, asset_id: str) -> str | None:

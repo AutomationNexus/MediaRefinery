@@ -881,8 +881,9 @@ def test_router_error_edges(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
         assert client.get(f"{API_PREFIX}/me/assets/missing").status_code == 404
         assert client.get(f"{API_PREFIX}/me/assets/missing/preview").status_code == 404
 
-        app.state.store._conn.close()
-        assert client.get(f"{API_PREFIX}/health/ready").json()["status"] == "degraded"
+        app.state.store.close()
+        ready = client.get(f"{API_PREFIX}/health/ready").json()
+        assert (ready["status"], ready["db"]) == ("degraded", "fail")
 
 
 def test_runner_helper_edges(tmp_path: Path) -> None:

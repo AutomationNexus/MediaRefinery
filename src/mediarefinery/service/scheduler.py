@@ -97,13 +97,25 @@ def submit_scan(
     if runner is None:
         runner = synthetic_runner
     thread = threading.Thread(
-        target=runner,
-        args=(store, user_id, run_id),
+        target=_run_and_release,
+        args=(runner, store, user_id, run_id),
         name=f"scan-{user_id}-{run_id}",
         daemon=True,
     )
     thread.start()
     return SubmittedScan(run_id=run_id)
+
+
+def _run_and_release(
+    runner: Callable[[StateStore, str, int], None],
+    store: StateStore,
+    user_id: str,
+    run_id: int,
+) -> None:
+    try:
+        runner(store, user_id, run_id)
+    finally:
+        store.close_thread_connection()
 
 
 def synthetic_runner(store: StateStore, user_id: str, run_id: int) -> None:

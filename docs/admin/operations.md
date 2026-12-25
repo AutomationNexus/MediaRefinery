@@ -66,7 +66,7 @@ If an older service install used `/data/state-v2.db`, rename it to `/data/state.
 
 ## Backup
 
-For a running SQLite database, use SQLite's online backup API rather than copying the file directly:
+The database runs in write-ahead mode: the newest changes can still be in `state.db-wal` next to `state.db`. For a running service, use SQLite's online backup API; a copy of `state.db` alone is not complete:
 
 ```bash
 docker exec mediarefinery sqlite3 /data/state.db \
@@ -89,7 +89,7 @@ Encrypt backups at rest. They contain secrets.
 ## Restore
 
 1. Stop the service.
-2. Restore `state.db` and `master.key` from the same backup snapshot.
+2. Delete `state.db-wal` and `state.db-shm` in the data directory if they exist, then restore `state.db` and `master.key` from the same backup snapshot. If that snapshot holds a `state.db-wal`, restore it too.
 3. Ensure the service user can read/write the data directory and that `master.key` is not world-readable.
 4. Start the service.
 5. Check `/api/health` and then test login with one known account.
