@@ -206,9 +206,16 @@ const en: Record<string, string> = {
     "Immich did not accept the API key. Store a new key in the settings.",
   "runs.detail.error.missing_api_key":
     "No Immich API key is stored. Add one in the settings.",
-  "runs.detail.error.missing_base_url": "The Immich URL is not set.",
-  "runs.detail.error.network_unreachable": "Immich could not be reached.",
-  "runs.detail.error.request_failed": "Immich answered with an error.",
+  "runs.detail.error.missing_base_url":
+    "The Immich URL is not set. Ask your administrator to set it in the system settings.",
+  "runs.detail.error.network_unreachable":
+    "Immich could not be reached. Check that Immich is running, then start a new scan.",
+  "runs.detail.error.request_failed":
+    "Immich answered with an error. Check that Immich is running, then start a new scan.",
+  "runs.detail.error.unavailable":
+    "Immich could not be reached or answered with an error. Check that Immich is running, then start a new scan.",
+  "runs.detail.error.internal_error":
+    "Something went wrong inside MediaRefinery. Start a new scan. If it fails again, ask your administrator to check the server log.",
   "runs.detail.error.interrupted":
     "The run was interrupted because MediaRefinery stopped. Start a new scan.",
   "runs.detail.error.unknown": "The run failed: {code}",
@@ -285,10 +292,24 @@ const en: Record<string, string> = {
   "settings.auto_scan.status.error": "Error",
   "settings.auto_scan.disabled_by_server":
     "Polling was paused because Immich rejected the saved session (you may need to sign in again to refresh it). Re-enable below to resume.",
+  "settings.auto_scan.disabled_key_rejected":
+    "Auto-scan is switched off because Immich rejected the stored API key. Store a new key under “Immich API key” on this page, then enable auto-scan again.",
+  "settings.auto_scan.error_code.api_key_required":
+    "No Immich API key is stored. Add one under “Immich API key” on this page.",
+  "settings.auto_scan.error_code.api_key_rejected":
+    "Immich rejected the API key. Store a new one under “Immich API key” on this page.",
+  "settings.auto_scan.error_code.no_active_model":
+    "No model is active. Ask your administrator to install one.",
+  "settings.auto_scan.error_code.upstream_bad_request":
+    "Immich refused the request. Ask your administrator to check that the Immich version is supported.",
+  "settings.auto_scan.error_code.upstream_invalid_json":
+    "Immich sent an answer that could not be read. Ask your administrator to check the Immich URL.",
+  "settings.auto_scan.error_code.unknown":
+    "Unknown problem: {code}. Ask your administrator to check the server log.",
   "settings.auto_scan.error_code.upstream_session_expired":
     "Immich session expired",
   "settings.auto_scan.error_code.upstream_unreachable":
-    "Immich was unreachable",
+    "Immich could not be reached. Check that Immich is running; the next poll tries again.",
   "settings.auto_scan.error_code.no_active_session":
     "No active Immich session",
 

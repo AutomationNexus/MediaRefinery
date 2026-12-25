@@ -40,6 +40,9 @@ describe("Run detail", () => {
   it.each([
     ['{"error": "immich_auth_failed"}', /did not accept the API key/],
     ['{"error_code": "interrupted"}', /run was interrupted/],
+    ['{"error_code": "immich_unavailable"}', /Check that Immich is running/],
+    ['{"error_code": "internal_error"}', /went wrong inside MediaRefinery/],
+    ['{"error_code": "immich_missing_base_url"}', /Ask your administrator to set it/],
     ['{"error": "disk_full"}', /^The run failed: disk_full$/],
   ])("shows why a run failed: %s", async (summary, expected) => {
     renderRun(summary);

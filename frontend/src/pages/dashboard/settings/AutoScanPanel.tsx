@@ -57,9 +57,14 @@ export default function AutoScanPanel() {
     return null;
   }
 
-  const serverDisabled =
-    !settings.enabled &&
-    settings.last_error_code === "upstream_session_expired";
+  // The server switches polling off itself for these two reasons.
+  const pausedHint = settings.enabled
+    ? null
+    : settings.last_error_code === "upstream_session_expired"
+      ? t("settings.auto_scan.disabled_by_server")
+      : settings.last_error_code === "api_key_rejected"
+        ? t("settings.auto_scan.disabled_key_rejected")
+        : null;
 
   return (
     <section className="space-y-3">
@@ -68,13 +73,13 @@ export default function AutoScanPanel() {
         {t("settings.auto_scan.body")}
       </p>
 
-      {serverDisabled && (
+      {pausedHint !== null && (
         <p
           role="status"
           aria-live="polite"
           className="rounded border border-amber-300 bg-amber-50 p-2 text-sm dark:border-amber-700 dark:bg-amber-900/20"
         >
-          {t("settings.auto_scan.disabled_by_server")}
+          {pausedHint}
         </p>
       )}
 
@@ -113,7 +118,7 @@ export default function AutoScanPanel() {
             {settings.last_status === "error" &&
               ` — ${t("settings.auto_scan.status.error")}${
                 settings.last_error_code
-                  ? ` (${describeError(settings.last_error_code)})`
+                  ? `: ${describeError(settings.last_error_code)}`
                   : ""
               }`}
           </dd>
@@ -150,5 +155,7 @@ export default function AutoScanPanel() {
 }
 
 function describeError(code: string): string {
-  return t(`settings.auto_scan.error_code.${code}`);
+  const key = `settings.auto_scan.error_code.${code}`;
+  const text = t(key);
+  return text === key ? t("settings.auto_scan.error_code.unknown", { code }) : text;
 }
