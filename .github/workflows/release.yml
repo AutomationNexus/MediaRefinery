@@ -11,10 +11,6 @@ on:
         description: "Existing git tag to rebuild (e.g. v2.1.1)"
         required: true
         type: string
-      multi_arch:
-        description: "Build linux/amd64 + linux/arm64"
-        type: boolean
-        default: false
 
 permissions:
   contents: write
