@@ -6,6 +6,8 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) an
 
 ## [Unreleased]
 
+## [0.0.14] - 2026-12-25
+
 ### Changed
 
 - The state database now runs in write-ahead mode. A copy of `state.db` alone, taken while the service runs, is not a complete backup; see the backup section in `docs/admin/operations.md`.
