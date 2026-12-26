@@ -1147,7 +1147,8 @@ class StateStore:
         if "asset_checksum" not in self.column_types("classification_runs"):
             self._ensure_column("classification_runs", "asset_checksum", "TEXT")
             # The asset row holds the version its newest run saw. Older runs may
-            # have seen another one, so they stay empty and are done again.
+            # have seen another one, so they stay empty and are done again. The
+            # same goes for an asset that a later run could not read.
             self._conn.execute(
                 """
                 UPDATE classification_runs SET asset_checksum = (
@@ -1156,6 +1157,12 @@ class StateStore:
                 )
                 WHERE id IN (
                     SELECT MAX(id) FROM classification_runs GROUP BY asset_id
+                )
+                AND NOT EXISTS (
+                    SELECT 1 FROM errors
+                    WHERE errors.asset_id = classification_runs.asset_id
+                        AND errors.run_id > classification_runs.run_id
+                        AND errors.stage IN ('extractor', 'classifier')
                 )
                 """
             )

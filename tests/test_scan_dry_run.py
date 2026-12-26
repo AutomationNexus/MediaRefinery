@@ -122,3 +122,19 @@ def test_state_file_of_an_older_version_keeps_real_work_and_frees_dry_runs(
         # The version the real run saw of 'both' is not known: do it again.
         assert open_work(dry_run=False) == {"dry", "both"}
         assert open_work(dry_run=True) == set()
+
+
+def test_read_failure_in_a_state_file_of_an_older_version_is_tried_again(
+    tmp_path,
+) -> None:
+    """The asset row already named the new version, but nobody had read it."""
+    path = tmp_path / "state.sqlite3"
+    _scan(path, dry_run=False, checksum="sha256:one")
+    _scan(path, dry_run=False, checksum="sha256:two", preview=b"")
+    conn = sqlite3.connect(path)
+    conn.execute("ALTER TABLE classification_runs DROP COLUMN asset_checksum")
+    conn.commit()
+    conn.close()
+
+    assert _scan(path, dry_run=False, checksum="sha256:two")[0].processed == 1
+    assert _scan(path, dry_run=False, checksum="sha256:two")[0].skipped == 1
