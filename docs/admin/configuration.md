@@ -168,7 +168,7 @@ A policy applies only when the confidence of the result reaches the threshold, a
 3. the threshold that the [model catalog](../guides/models.md#primary-classifier) recommends for the active model (dashboard only);
 4. `0.5`.
 
-A changed threshold counts from the next scan on. Auto-scan skips assets it has analysed already, so start a scan by hand to apply it to them.
+A changed threshold counts from the next scan on. Auto-scan and the command line skip assets they have finished already. To apply the new threshold to these too, start a scan by hand in the dashboard, or set `scanner.reprocess: true` in the config file for one command-line scan.
 
 In a config file for the command line, `classifier.thresholds` was never used. Set `threshold` in the policy instead.
 
