@@ -6,6 +6,8 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) an
 
 ## [Unreleased]
 
+## [0.0.15] - 2026-12-26
+
 ### Changed
 
 - One threshold now decides whether a policy applies and whether a result needs a review: `threshold` in the policy, else in the category, else what the model catalog recommends for the active model, else `0.5`. Before, a policy applied at any confidence, and the recommendation of the catalog was not used. Command-line scans follow the same rule with the threshold of the policy or `0.5`, so they now leave unsure results alone.
