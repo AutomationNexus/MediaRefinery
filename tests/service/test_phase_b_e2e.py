@@ -170,6 +170,30 @@ def test_phase_b_exit_criterion_single_user(app):
         assert listed and SHARED_API_KEY not in json.dumps(listed)
 
 
+@pytest.mark.parametrize("threshold", [85, "0.5", None])
+def test_a_threshold_that_is_no_share_is_refused(app, threshold):
+    """The answer names the setting, and the stored one stays."""
+    good = {"pets": {"image": {"on_match": ["add_tag"], "threshold": 0.7}}}
+    with TestClient(app) as client:
+        h = {"X-CSRF-Token": _login(client, "alice@x.invalid", ALICE_PW)}
+        url = f"{API_PREFIX}/me/policies"
+        assert client.put(url, json={"policies": good}, headers=h).status_code == 200
+
+        bad = {"pets": {"image": {"on_match": ["add_tag"], "threshold": threshold}}}
+        r = client.put(url, json={"policies": bad}, headers=h)
+        assert r.status_code == 422
+        assert r.json()["detail"].startswith("policies.pets.image.threshold: ")
+        assert client.get(url).json()["policies"] == good
+
+        r = client.put(
+            f"{API_PREFIX}/me/categories",
+            json={"categories": {"pets": {"threshold": threshold}}},
+            headers=h,
+        )
+        assert r.status_code == 422
+        assert r.json()["detail"].startswith("categories.pets.threshold: ")
+
+
 def test_phase_b_exit_criterion_multi_tenant_isolation(app):
     """Cross-tenant attack probe: Bob cannot read or mutate Alice's data.
 

@@ -132,7 +132,7 @@ export default function UnlockPanel() {
               <span>
                 {t("settings.unlock.run_label", { run_id: run.run_id })}
                 {run.ended_at !== null && (
-                  <span className="ml-2 text-slate-500">{run.ended_at}</span>
+                  <span className="ml-2 text-slate-500 dark:text-slate-400">{run.ended_at}</span>
                 )}
               </span>
               <button

@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import TextIO
 
 from .decision import ActionPlan
-from .state import RunReport
+from .state import MAX_FAILED_RUNS_IN_A_ROW, RunReport
 
 SUCCESS_EXIT_CODE = 0
 PARTIAL_FAILURE_EXIT_CODE = 4
@@ -136,6 +136,7 @@ class Reporter:
             "",
             *_error_table(report),
             "",
+            *_given_up_section(report),
         ]
         return "\n".join(lines)
 
@@ -274,6 +275,31 @@ def _error_table(report: RunReport) -> list[str]:
             f"{count.total} | "
             f"{count.affected_assets} |"
         )
+    return lines
+
+
+def _given_up_section(report: RunReport) -> list[str]:
+    if not report.given_up:
+        return []
+
+    lines = [
+        "## Given Up",
+        "",
+        f"In {MAX_FAILED_RUNS_IN_A_ROW} real runs in a row an action failed for these "
+        "assets, or Immich did not deliver them (`read_asset`). They are skipped until "
+        "they change or a scan runs with `scanner.reprocess: true`.",
+        "",
+        "| Asset | Action | Error code |",
+        "| --- | --- | --- |",
+    ]
+    lines.extend(
+        "| "
+        f"{_table_value(action.asset_id)} | "
+        f"{_table_value(action.action_name)} | "
+        f"{_table_value(action.error_code)} |"
+        for action in report.given_up
+    )
+    lines.append("")
     return lines
 
 

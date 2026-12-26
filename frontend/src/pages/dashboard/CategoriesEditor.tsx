@@ -70,7 +70,6 @@ export default function CategoriesEditor() {
     }
     parsed[id] = {
       enabled: true,
-      threshold: 0.5,
       rules: terms.length > 0 ? [{ match_any: terms }] : [],
     };
     setText(JSON.stringify(parsed, null, 2));

@@ -237,3 +237,23 @@ def test_unknown_output_kind_is_refused(tmp_path):
     )
     with pytest.raises(CatalogError, match="output_kind"):
         load_catalog(p)
+
+
+@pytest.mark.parametrize(
+    "override",
+    [
+        {"recommended_thresholds": {"nsfw": 85}, "output_classes": ["sfw", "nsfw"]},
+        {"recommended_thresholds": {"porn": 0.8}, "output_classes": ["sfw", "nsfw"]},
+        {"recommended_thresholds": {"_default": 0.5}, "kind": "ocr_bundle"},
+    ],
+    ids=["not a share", "unknown class", "never used for OCR"],
+)
+def test_recommended_thresholds_that_could_not_work_are_refused(tmp_path, override):
+    """A recommendation that is never read must not stand in the catalog."""
+    p = tmp_path / "c.json"
+    _write(
+        p,
+        {"$schema_version": SUPPORTED_SCHEMA_VERSION, "models": [_entry(**override)]},
+    )
+    with pytest.raises(CatalogError, match="recommended_thresholds"):
+        load_catalog(p)

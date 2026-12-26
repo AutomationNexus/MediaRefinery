@@ -46,6 +46,8 @@ The curated AdamCodd NSFW entries are binary SFW/NSFW models. They do not provid
 
 The confidence of a result is always between 0 and 1. Models that give raw scores are marked in the catalog, and their scores are scaled so that they add up to 1. A model with a single raw score gets a value of its own between 0 and 1. Results stored by an older release keep their old values until you start a scan by hand; an auto-scan skips assets that did not change.
 
+The catalog recommends a threshold for each primary classifier: `0.85` for the label `nsfw` of the AdamCodd entries, `0.5` for everything else. A result below it gets no action and is marked for review. A category or a policy can set its own; see [Threshold](../admin/configuration.md#threshold).
+
 ## OCR
 
 OCR runs locally when:

@@ -51,7 +51,8 @@ def profile_from_catalog_entry(
     """Build a :class:`ClassifierProfile` from a catalog entry.
 
     Pulls preprocessing fields (``input_size``, ``input_mean``,
-    ``input_std``, ``output_classes``, ``output_kind``) out of ``entry.raw`` since
+    ``input_std``, ``output_classes``, ``output_kind``,
+    ``recommended_thresholds``) out of ``entry.raw`` since
     :class:`CatalogEntry` only models the registry-relevant subset.
     """
     raw = entry.raw
@@ -94,6 +95,7 @@ def profile_from_catalog_entry(
         input_mean=mean,
         input_std=std,
         output_kind=str(raw.get("output_kind") or OUTPUT_KIND_PROBABILITIES),
+        recommended_thresholds=dict(raw.get("recommended_thresholds") or {}),
     )
 
 

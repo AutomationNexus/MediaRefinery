@@ -37,10 +37,6 @@ classifier:
   profile: document_sorter
   device: cpu
   batch_size: 2
-  thresholds:
-    review: 0.5
-    tag: 0.7
-    archive: 0.95
 
 actions:
   dry_run: true

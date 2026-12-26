@@ -394,7 +394,13 @@ export async function putCategories(
     method: "PUT",
     body: JSON.stringify({ categories }),
   });
-  if (!r.ok) throw new ApiError(r.status, "generic", `put categories (${r.status})`);
+  if (!r.ok) {
+    throw new ApiError(
+      r.status,
+      "generic",
+      (await errorDetail(r)) ?? `put categories (${r.status})`,
+    );
+  }
 }
 
 export async function getPolicies(): Promise<Record<string, unknown>> {
@@ -411,7 +417,13 @@ export async function putPolicies(
     method: "PUT",
     body: JSON.stringify({ policies }),
   });
-  if (!r.ok) throw new ApiError(r.status, "generic", `put policies (${r.status})`);
+  if (!r.ok) {
+    throw new ApiError(
+      r.status,
+      "generic",
+      (await errorDetail(r)) ?? `put policies (${r.status})`,
+    );
+  }
 }
 
 export interface AssetRow {

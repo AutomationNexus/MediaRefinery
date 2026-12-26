@@ -41,9 +41,9 @@ All authenticated requests use browser cookies. The API does not expose bearer t
 
 | Method | Path | Description |
 |--------|------|-------------|
-| `GET` | `/api/me/categories` | Gets category configuration and active-model reclassify status. |
+| `GET` | `/api/me/categories` | Gets category configuration and active-model reclassify status. `ignored_thresholds` lists stored thresholds that are not a number from 0 to 1. |
 | `PUT` | `/api/me/categories` | Saves categories. Requires CSRF. |
-| `GET` | `/api/me/policies` | Gets policy configuration. |
+| `GET` | `/api/me/policies` | Gets policy configuration, with `ignored_thresholds` as above. |
 | `PUT` | `/api/me/policies` | Saves policies. Requires CSRF. |
 | `POST` | `/api/me/api-key` | Validates and stores an encrypted Immich API key. It replaces the stored key of the user. Requires CSRF. |
 | `GET` | `/api/me/api-key` | Lists stored API key summaries. |

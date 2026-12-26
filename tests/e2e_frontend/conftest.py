@@ -14,6 +14,8 @@ import requests
 from mediarefinery.settings.defaults import default_nested_config
 from mediarefinery.settings.load import ensure_config_db_seeded
 
+from .journey import accept_terms_and_sign_in
+
 
 def _repo_root() -> str:
     """``tests/e2e_frontend/`` → repo root is two levels up."""
@@ -136,11 +138,29 @@ def mediarefinery_server():
         yield server
 
 
-@pytest.fixture
-def new_mediarefinery_server():
-    """Server with its own new data folder, for tests that change its state."""
+@contextmanager
+def _run_new_server():
+    """Server with its own new data folder on a free port."""
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
     with _run_server(port=port, coverage_name=f".coverage.e2e-server-{port}") as server:
         yield server
+
+
+@pytest.fixture
+def new_mediarefinery_server():
+    """Server with its own new data folder, for tests that change its state."""
+    with _run_new_server() as server:
+        yield server
+
+
+@pytest.fixture(scope="session")
+def signed_in_server(browser):
+    """Server with accepted terms, plus the browser state of a signed-in admin."""
+    with _run_new_server() as server:
+        context = browser.new_context()
+        accept_terms_and_sign_in(context.new_page(), server["base_url"])
+        state = context.storage_state()
+        context.close()
+        yield {**server, "storage_state": state}

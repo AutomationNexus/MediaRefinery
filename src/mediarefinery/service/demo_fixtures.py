@@ -155,19 +155,19 @@ def synthetic_assets() -> tuple[AssetRef, ...]:
             asset_id="demo-asset-001",
             media_type="image",
             checksum="sha256:demo-001",
-            metadata={"mock_raw_label": "demo"},
+            metadata={"mock_raw_label": "uncategorised"},
         ),
         AssetRef(
             asset_id="demo-asset-002",
             media_type="image",
             checksum="sha256:demo-002",
-            metadata={"mock_raw_label": "demo"},
+            metadata={"mock_raw_label": "uncategorised"},
         ),
         AssetRef(
             asset_id="demo-asset-003",
             media_type="image",
             checksum="sha256:demo-003",
-            metadata={"mock_raw_label": "demo"},
+            metadata={"mock_raw_label": "uncategorised"},
         ),
     )
 
