@@ -66,6 +66,7 @@ CREATE TABLE IF NOT EXISTS classification_runs (
     category_id TEXT NOT NULL,
     raw_scores_json TEXT NOT NULL,
     processed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    asset_checksum TEXT,
     FOREIGN KEY(run_id) REFERENCES runs(id),
     FOREIGN KEY(asset_id) REFERENCES assets(asset_id),
     FOREIGN KEY(config_snapshot_id) REFERENCES config_snapshots(id),
@@ -667,13 +668,19 @@ class StateStore:
         assert last_id is not None  # INSERT just succeeded
         return int(last_id)
 
-    def needs_processing(self, asset: AssetRef, *, reprocess: bool = False) -> bool:
-        """Needs processing.
+    def needs_processing(
+        self, asset: AssetRef, *, reprocess: bool = False, dry_run: bool = False
+    ) -> bool:
+        """Return whether a run still has to look at this version of an asset.
+
+        A dry run only looks, so it never counts as done for a real run. A dry
+        run itself also skips what an earlier dry run has seen.
 
         Parameters
         ----------
         asset : AssetRef
         reprocess : bool, optional
+        dry_run : bool, optional
 
         Returns
         -------
@@ -682,18 +689,21 @@ class StateStore:
         if reprocess:
             return True
 
-        stored_asset = self.get_asset(asset.asset_id)
-        if stored_asset is None:
+        row = self._conn.execute(
+            """
+            SELECT c.asset_checksum FROM classification_runs AS c
+            JOIN runs AS r ON r.id = c.run_id
+            WHERE c.asset_id = ? AND (? OR r.dry_run = 0)
+            ORDER BY c.id DESC
+            LIMIT 1
+            """,
+            (asset.asset_id, dry_run),
+        ).fetchone()
+        if row is None:
             return True
-        if stored_asset["last_processed"] is None:
-            return True
-
-        stored_checksum = stored_asset["immich_checksum_or_version"]
         if asset.checksum is None:
             return False
-        if stored_checksum is None:
-            return True
-        return bool(stored_checksum != asset.checksum)
+        return bool(row["asset_checksum"] != asset.checksum)
 
     def get_asset(self, asset_id: str) -> sqlite3.Row | None:
         """Return asset.
@@ -1098,6 +1108,21 @@ class StateStore:
         self._ensure_column("runs", "model_version_id", "INTEGER")
         self._ensure_column("classification_runs", "config_snapshot_id", "INTEGER")
         self._ensure_column("classification_runs", "model_version_id", "INTEGER")
+        if "asset_checksum" not in self.column_types("classification_runs"):
+            self._ensure_column("classification_runs", "asset_checksum", "TEXT")
+            # The asset row holds the version its newest run saw. Older runs may
+            # have seen another one, so they stay empty and are done again.
+            self._conn.execute(
+                """
+                UPDATE classification_runs SET asset_checksum = (
+                    SELECT immich_checksum_or_version FROM assets
+                    WHERE assets.asset_id = classification_runs.asset_id
+                )
+                WHERE id IN (
+                    SELECT MAX(id) FROM classification_runs GROUP BY asset_id
+                )
+                """
+            )
 
     def _ensure_column(self, table_name: str, column_name: str, definition: str) -> None:
         if column_name in self.column_types(table_name):
@@ -1149,9 +1174,10 @@ class StateStore:
                 config_snapshot_id,
                 model_version_id,
                 category_id,
-                raw_scores_json
+                raw_scores_json,
+                asset_checksum
             )
-            VALUES (?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 run_id,
@@ -1160,6 +1186,7 @@ class StateStore:
                 model_version_id,
                 result.category_id,
                 json.dumps(result.raw_scores, sort_keys=True),
+                asset.checksum,
             ),
         )
         self._mark_asset_processed(asset.asset_id)

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TextIO
 
@@ -24,6 +25,19 @@ from .scanner import AssetScanner
 from .state import StateStore
 
 LOGGER = logging.getLogger("mediarefinery.pipeline")
+
+
+@dataclass(frozen=True)
+class _UnfinishedAssets:
+    """Lets the scanner skip assets that are done for this kind of run."""
+
+    store: StateStore
+    dry_run: bool
+
+    def needs_processing(self, asset: AssetRef, *, reprocess: bool) -> bool:
+        return self.store.needs_processing(
+            asset, reprocess=reprocess, dry_run=self.dry_run
+        )
 
 
 def run_scan(
@@ -87,7 +101,9 @@ def run_scan(
             config_snapshot_id=config_snapshot_id,
             model_version_id=model_version_id,
         )
-        scanner = AssetScanner(config, immich_client, state=store)
+        scanner = AssetScanner(
+            config, immich_client, state=_UnfinishedAssets(store, dry_run)
+        )
         for asset in scanner.iter_candidates():
             asset_start = monotonic_time()
             try:

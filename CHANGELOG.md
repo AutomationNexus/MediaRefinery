@@ -6,6 +6,10 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) an
 
 ## [Unreleased]
 
+### Fixed
+
+- A dry run on the command line no longer hides assets from a later real run. Before, `scan --dry-run` marked them as done, and the real run skipped them. State files that dry runs already marked are put right: the next real run takes these assets. It may also repeat an asset that had both a real run and a later dry run. An asset that changed and could not be read is tried again.
+
 ## [0.0.14] - 2026-12-25
 
 ### Changed
