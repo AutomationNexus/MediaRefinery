@@ -104,9 +104,6 @@ CREATE TABLE IF NOT EXISTS errors (
     FOREIGN KEY(asset_id) REFERENCES assets(asset_id)
 );
 
-CREATE INDEX IF NOT EXISTS idx_errors_asset_run
-    ON errors(asset_id, run_id);
-
 CREATE INDEX IF NOT EXISTS idx_classification_runs_asset_processed
     ON classification_runs(asset_id, processed_at);
 
@@ -117,6 +114,42 @@ CREATE INDEX IF NOT EXISTS idx_errors_asset_at
     ON errors(asset_id, at);
 
 PRAGMA user_version = 1;
+"""
+
+# One row per real run that tried an asset. "failed" is 1 when an action failed or
+# Immich did not deliver the asset. A run that ended early because of the whole
+# server is no try for the assets it could not read. The view is temporary, so the
+# state file itself does not depend on it.
+REAL_TRIES_SQL = """
+CREATE TEMP VIEW IF NOT EXISTS real_tries AS
+SELECT asset_id, run_id, asset_checksum, EXISTS (
+    SELECT 1 FROM action_runs AS a
+    WHERE a.asset_id = c.asset_id AND a.run_id = c.run_id AND a.success = 0
+) AS failed
+FROM classification_runs AS c
+WHERE id = (
+        SELECT MAX(id) FROM classification_runs AS newest
+        WHERE newest.asset_id = c.asset_id AND newest.run_id = c.run_id
+    )
+    AND EXISTS (SELECT 1 FROM runs AS r WHERE r.id = c.run_id AND r.dry_run = 0)
+UNION ALL
+SELECT asset_id, run_id, asset_checksum, 1 AS failed
+FROM errors AS e
+WHERE stage = 'immich'
+    AND id = (
+        SELECT MAX(id) FROM errors AS newest
+        WHERE newest.asset_id = e.asset_id AND newest.run_id = e.run_id
+            AND newest.stage = 'immich'
+    )
+    AND EXISTS (
+        SELECT 1 FROM runs AS r
+        WHERE r.id = e.run_id AND r.dry_run = 0
+            AND r.status IN ('succeeded', 'completed_with_errors')
+    )
+    AND NOT EXISTS (
+        SELECT 1 FROM classification_runs AS c
+        WHERE c.asset_id = e.asset_id AND c.run_id = e.run_id
+    )
 """
 
 SECRET_KEY_RE = re.compile(
@@ -304,6 +337,7 @@ class StateStore:
 
         self._conn.executescript(SCHEMA_SQL)
         self._ensure_compatibility_columns()
+        self._conn.execute(REAL_TRIES_SQL)
         self.check_schema_version()
         self._conn.commit()
 
@@ -739,11 +773,11 @@ class StateStore:
             )
 
         rows = self._conn.execute(
-            f"""
-            {_real_tries_sql("asset_id = :asset_id")}
-            ORDER BY run_id DESC LIMIT :limit
+            """
+            SELECT asset_checksum, failed FROM real_tries
+            WHERE asset_id = ? ORDER BY run_id DESC LIMIT ?
             """,
-            {"asset_id": asset.asset_id, "limit": MAX_FAILED_RUNS_IN_A_ROW},
+            (asset.asset_id, MAX_FAILED_RUNS_IN_A_ROW),
         ).fetchall()
         if not rows:
             return True
@@ -1378,13 +1412,12 @@ class StateStore:
     def _report_given_up(self, run_id: int) -> tuple[GivenUpAction, ...]:
         """Return what the real runs up to this one no longer try."""
         cursor = self._conn.execute(
-            f"""
-            WITH tries AS ({_real_tries_sql("run_id <= :run_id")}),
-            aged AS (
+            """
+            WITH aged AS (
                 SELECT *, ROW_NUMBER() OVER (
                     PARTITION BY asset_id ORDER BY run_id DESC
                 ) AS age
-                FROM tries
+                FROM real_tries WHERE run_id <= :run_id
             ),
             given_up AS (
                 SELECT asset_id, MAX(run_id) AS run_id FROM aged
@@ -1414,46 +1447,6 @@ class StateStore:
             )
             for row in cursor
         )
-
-
-def _real_tries_sql(condition: str) -> str:
-    """Return a query with one row per real run that tried an asset.
-
-    ``failed`` is 1 when an action failed or Immich did not deliver the asset. A
-    run that ended early because of the whole server is no try for the assets it
-    could not read.
-    """
-    return f"""
-        SELECT asset_id, run_id, asset_checksum, EXISTS (
-            SELECT 1 FROM action_runs AS a
-            WHERE a.asset_id = c.asset_id AND a.run_id = c.run_id AND a.success = 0
-        ) AS failed
-        FROM classification_runs AS c
-        WHERE {condition}
-            AND id = (
-                SELECT MAX(id) FROM classification_runs AS newest
-                WHERE newest.asset_id = c.asset_id AND newest.run_id = c.run_id
-            )
-            AND run_id IN (SELECT id FROM runs WHERE dry_run = 0)
-        UNION ALL
-        SELECT asset_id, run_id, asset_checksum, 1 AS failed
-        FROM errors AS e
-        WHERE {condition}
-            AND stage = 'immich'
-            AND id = (
-                SELECT MAX(id) FROM errors AS newest
-                WHERE newest.asset_id = e.asset_id AND newest.run_id = e.run_id
-                    AND newest.stage = 'immich'
-            )
-            AND run_id IN (
-                SELECT id FROM runs
-                WHERE dry_run = 0 AND status IN ('succeeded', 'completed_with_errors')
-            )
-            AND NOT EXISTS (
-                SELECT 1 FROM classification_runs AS c
-                WHERE c.asset_id = e.asset_id AND c.run_id = e.run_id
-            )
-    """
 
 
 def stable_hash(value: Any) -> str:
