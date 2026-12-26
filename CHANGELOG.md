@@ -16,6 +16,7 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) an
 
 - A dry run on the command line no longer hides assets from a later real run. Before, `scan --dry-run` marked them as done, and the real run skipped them. State files that dry runs already marked are put right: the next real run takes these assets. It may also repeat an asset that had both a real run and a later dry run. An asset that changed and could not be read is tried again, also when the failure is already in the state file.
 - When an action of a command-line scan fails, for example because the album cannot be reached, the next real runs try the asset again. Before, the asset counted as done and was skipped for good. After five real runs in a row with a failed action the asset is skipped, and the run report lists it under "Given Up". Failures in existing state files are tried again too.
+- A scan in demo mode analyses its three sample assets. Before, it recorded an error for each of them.
 - The dashboard is easier to read and to use with a screen reader: license links are underlined, the time of a run in the Locked Folder list has enough contrast in the dark theme, so has the number of assets of the selected event in the light theme, and the model choice of the setup is announced as one group.
 
 ## [0.0.14] - 2026-12-25
