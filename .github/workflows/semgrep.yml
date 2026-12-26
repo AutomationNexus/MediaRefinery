@@ -22,5 +22,6 @@ jobs:
       # Public repo, no secrets: hosted standard runners are free and keep the
       # ARC pool for the private repos (same rule as ci.yml).
       runner-labels: '["ubuntu-24.04"]'
-      # A finding fails the job. A harmless one gets `# nosemgrep: <rule id>` and a reason.
+      # A finding of severity ERROR fails the job, a warning is only printed. A harmless
+      # finding gets `# nosemgrep: <rule id>` and a reason.
       fail-on-error: true
