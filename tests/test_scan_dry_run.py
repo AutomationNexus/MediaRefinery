@@ -98,11 +98,16 @@ def test_state_file_of_an_older_version_keeps_real_work_and_frees_dry_runs(
         INSERT INTO runs(id, status, dry_run) VALUES (1, 'succeeded', 0), (2, 'succeeded', 1);
         INSERT INTO assets(asset_id, media_type, immich_checksum_or_version, last_processed)
         VALUES ('real', 'image', 'sha256:r', '2026-01-01'),
+               ('cut off', 'image', 'sha256:c', '2026-01-01'),
                ('dry', 'image', 'sha256:d', '2026-01-01'),
                ('both', 'image', 'sha256:b', '2026-01-01');
         INSERT INTO classification_runs(run_id, asset_id, category_id, raw_scores_json)
         VALUES (1, 'real', 'ok', '{}'), (2, 'dry', 'ok', '{}'),
-               (1, 'both', 'ok', '{}'), (2, 'both', 'ok', '{}');
+               (1, 'both', 'ok', '{}'), (2, 'both', 'ok', '{}'),
+               (1, 'cut off', 'ok', '{}');
+        INSERT INTO action_runs(run_id, asset_id, action_name, dry_run, would_apply, success)
+        VALUES (1, 'real', 'no_action', 0, 0, 1), (2, 'dry', 'no_action', 1, 0, 1),
+               (1, 'both', 'no_action', 0, 0, 1), (2, 'both', 'no_action', 1, 0, 1);
         """
     )
     conn.close()
@@ -112,16 +117,17 @@ def test_state_file_of_an_older_version_keeps_real_work_and_frees_dry_runs(
         def open_work(dry_run: bool) -> set[str]:
             return {
                 asset_id
-                for asset_id in ("real", "dry", "both")
+                for asset_id in ("real", "dry", "both", "cut off")
                 if store.needs_processing(
                     AssetRef(asset_id, "image", checksum=f"sha256:{asset_id[0]}"),
                     dry_run=dry_run,
                 )
             }
 
-        # The version the real run saw of 'both' is not known: do it again.
-        assert open_work(dry_run=False) == {"dry", "both"}
-        assert open_work(dry_run=True) == set()
+        # The version the real run saw of 'both' is not known: do it again. An
+        # old release classified 'cut off' and stopped before its actions.
+        assert open_work(dry_run=False) == {"dry", "both", "cut off"}
+        assert open_work(dry_run=True) == {"cut off"}
 
 
 def test_read_failure_in_a_state_file_of_an_older_version_is_tried_again(

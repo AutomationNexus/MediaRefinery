@@ -1144,11 +1144,14 @@ class StateStore:
         self._ensure_column("runs", "model_version_id", "INTEGER")
         self._ensure_column("classification_runs", "config_snapshot_id", "INTEGER")
         self._ensure_column("classification_runs", "model_version_id", "INTEGER")
+        self._ensure_column("errors", "asset_checksum", "TEXT")
         if "asset_checksum" not in self.column_types("classification_runs"):
             self._ensure_column("classification_runs", "asset_checksum", "TEXT")
             # The asset row holds the version its newest run saw. Older runs may
             # have seen another one, so they stay empty and are done again. The
-            # same goes for an asset that a later run could not read.
+            # same goes for an asset that a later run could not read, and for one
+            # without an action row: every finished asset has one, at least
+            # "no_action", so that run stopped before it reached the actions.
             self._conn.execute(
                 """
                 UPDATE classification_runs SET asset_checksum = (
@@ -1157,6 +1160,11 @@ class StateStore:
                 )
                 WHERE id IN (
                     SELECT MAX(id) FROM classification_runs GROUP BY asset_id
+                )
+                AND EXISTS (
+                    SELECT 1 FROM action_runs
+                    WHERE action_runs.asset_id = classification_runs.asset_id
+                        AND action_runs.run_id = classification_runs.run_id
                 )
                 AND NOT EXISTS (
                     SELECT 1 FROM errors
