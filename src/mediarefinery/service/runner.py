@@ -38,7 +38,7 @@ from ..classifier import (
     ConfiguredClassifier,
     NoopClassifier,
 )
-from ..config import AppConfig, Category, ClassifierProfile
+from ..config import AppConfig, Category, ClassifierProfile, unusable_thresholds
 from ..decision import DecisionEngine
 from ..extractor import MediaExtractionError, MediaExtractor
 from ..immich import AssetRef, ImmichClient, ImmichClientError, MockImmichClient
@@ -269,6 +269,19 @@ def make_real_runner(
         immich_errors_in_a_row = 0
         try:
             config = f.config_factory(scoped)
+            ignored = unusable_thresholds(
+                categories=config.raw.get("_user_categories"),
+                policies=config.policies,
+            )
+            if ignored:
+                # The names of categories are private, so the log has no paths.
+                log.warning(
+                    "%d stored thresholds are ignored, because they are not a "
+                    "number from 0 to 1; GET /api/me/categories and "
+                    "/api/me/policies list them",
+                    len(ignored),
+                    extra={"user_id": user_id, "run_id": run_id},
+                )
             client = f.immich_factory(user_id)
             classifier = f.classifier_factory(active_sha)
             active_adult_subtype_model = store.active_adult_subtype_model()

@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response,
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from ..config import is_threshold
+from ..config import unusable_thresholds
 from . import auth as _auth
 from . import auto_scan as _auto_scan
 from . import locked_folder as _locked_folder
@@ -76,16 +76,12 @@ class PoliciesPayload(BaseModel):
     policies: dict[str, Any]
 
 
-def _refuse_bad_threshold(value: Any, path: str) -> None:
+def _refuse_unusable_thresholds(paths: list[str]) -> None:
     """Answer 422 when a threshold is set but is not a number from 0 to 1."""
-    if (
-        isinstance(value, dict)
-        and "threshold" in value
-        and not is_threshold(value["threshold"])
-    ):
+    if paths:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail=f"{path}.threshold: must be a number between 0 and 1",
+            detail=f"{paths[0]}: must be a number between 0 and 1",
         )
 
 
@@ -493,8 +489,10 @@ def build_me_config_router() -> APIRouter:
             and last_seen is not None
             and active_sha != last_seen
         )
+        categories = scoped.get_config()["categories"]
         return {
-            "categories": scoped.get_config()["categories"],
+            "categories": categories,
+            "ignored_thresholds": unusable_thresholds(categories=categories),
             "active_model_sha256": active_sha,
             "last_seen_model_sha256": last_seen,
             "needs_reclassify": needs_reclassify,
@@ -519,8 +517,7 @@ def build_me_config_router() -> APIRouter:
         dict[str, Any]
         """
         scoped = state.with_user(user_id)
-        for category_id, category in body.categories.items():
-            _refuse_bad_threshold(category, f"categories.{category_id}")
+        _refuse_unusable_thresholds(unusable_thresholds(categories=body.categories))
         scoped.set_categories(body.categories)
         scoped.write_audit(action="categories.update")
         return {"categories": scoped.get_config()["categories"]}
@@ -541,7 +538,11 @@ def build_me_config_router() -> APIRouter:
         -------
         dict[str, Any]
         """
-        return {"policies": state.with_user(user_id).get_config()["policies"]}
+        policies = state.with_user(user_id).get_config()["policies"]
+        return {
+            "policies": policies,
+            "ignored_thresholds": unusable_thresholds(policies=policies),
+        }
 
     @router.put("/policies", dependencies=[Depends(require_csrf)])
     def put_policies(
@@ -562,10 +563,7 @@ def build_me_config_router() -> APIRouter:
         dict[str, Any]
         """
         scoped = state.with_user(user_id)
-        for category_id, policy in body.policies.items():
-            if isinstance(policy, dict):
-                for media_type, rule in policy.items():
-                    _refuse_bad_threshold(rule, f"policies.{category_id}.{media_type}")
+        _refuse_unusable_thresholds(unusable_thresholds(policies=body.policies))
         scoped.set_policies(body.policies)
         scoped.write_audit(action="policies.update")
         return {"policies": scoped.get_config()["policies"]}

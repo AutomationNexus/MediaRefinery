@@ -770,6 +770,27 @@ def is_threshold(value: object) -> bool:
     )
 
 
+def unusable_thresholds(*, categories: Any = None, policies: Any = None) -> list[str]:
+    """Return the paths of all thresholds that are not a number from 0 to 1."""
+    rules: list[tuple[str, Any]] = []
+    if isinstance(categories, dict):
+        rules += [(f"categories.{key}", value) for key, value in categories.items()]
+    if isinstance(policies, dict):
+        rules += [
+            (f"policies.{key}.{media_type}", rule)
+            for key, policy in policies.items()
+            if isinstance(policy, dict)
+            for media_type, rule in policy.items()
+        ]
+    return [
+        f"{path}.threshold"
+        for path, rule in rules
+        if isinstance(rule, dict)
+        and "threshold" in rule
+        and not is_threshold(rule["threshold"])
+    ]
+
+
 def _validate_policies(
     data: Any, category_ids: set[str], archive_enabled: bool, errors: list[str]
 ) -> None:
