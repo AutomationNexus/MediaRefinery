@@ -255,11 +255,11 @@ function InstallSteps({
         ) : models.length === 0 ? (
           <p className="mt-4 text-sm">{t("wizard.catalog.empty")}</p>
         ) : (
-          <ul className="mt-4 space-y-2" role="radiogroup" aria-label="models">
+          <div className="mt-4 space-y-2" role="radiogroup" aria-label="models">
             {models
               .filter((m) => m.installable)
               .map((m) => (
-                <li key={m.id}>
+                <div key={m.id}>
                   <label className="flex items-start gap-3 rounded border border-slate-200 p-3 text-sm hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-700/40">
                     <input
                       type="radio"
@@ -279,9 +279,9 @@ function InstallSteps({
                       </span>
                     </span>
                   </label>
-                </li>
+                </div>
               ))}
-          </ul>
+          </div>
         )}
         <Footer>
           <button

@@ -82,6 +82,15 @@ npm run build
 npm audit
 ```
 
+The browser tests need the built frontend. They also check the main screens with
+axe against the WCAG 2.1 AA rules, in both themes and at three widths:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev-frontend.txt
+.\.venv\Scripts\python.exe -m playwright install chromium
+.\.venv\Scripts\python.exe -m pytest tests/e2e_frontend -m playwright
+```
+
 ## Docker Validation
 
 ```powershell

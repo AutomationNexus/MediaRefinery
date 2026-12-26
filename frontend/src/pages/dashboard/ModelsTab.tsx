@@ -261,7 +261,7 @@ export default function ModelsTab() {
                         href={m.license_url}
                         target="_blank"
                         rel="noreferrer noopener"
-                        className="text-blue-700 hover:underline dark:text-blue-300"
+                        className="text-blue-700 underline dark:text-blue-300"
                       >
                         {t("models.catalog.license_url")}
                       </a>
@@ -391,7 +391,7 @@ export default function ModelsTab() {
                     href={installTarget.license_url}
                     target="_blank"
                     rel="noreferrer noopener"
-                    className="text-blue-700 hover:underline dark:text-blue-300"
+                    className="text-blue-700 underline dark:text-blue-300"
                   >
                     {t("models.catalog.license_url")}
                   </a>
