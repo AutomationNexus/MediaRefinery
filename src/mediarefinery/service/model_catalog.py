@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from ..config import ALLOWED_OUTPUT_KINDS
+from ..config import ALLOWED_OUTPUT_KINDS, is_threshold
 
 CATALOG_PATH = Path("docs/models/catalog.json")
 SUPPORTED_SCHEMA_VERSION = "2"
@@ -171,6 +171,7 @@ def load_catalog(path: Path | str | None = None) -> list[CatalogEntry]:
         seen_ids.add(entry.id)
         _validate_task(entry)
         _validate_output_kind(entry)
+        _validate_recommended_thresholds(entry)
         if entry.installable:
             if not entry.url.startswith("https://"):
                 raise CatalogError(
@@ -229,6 +230,25 @@ def _validate_output_kind(entry: CatalogEntry) -> None:
         raise CatalogError(
             f"catalog entry {entry.id} output_kind {output_kind!r} is not supported "
             f"(expected one of {supported})"
+        )
+
+
+def _validate_recommended_thresholds(entry: CatalogEntry) -> None:
+    thresholds = entry.raw.get("recommended_thresholds")
+    if thresholds is None:
+        return
+    if entry.task != MODEL_TASK_PRIMARY_SAFETY:
+        raise CatalogError(
+            f"catalog entry {entry.id} recommended_thresholds are only used for "
+            "primary classifiers"
+        )
+    known = {"_default", *_output_classes(entry.raw)}
+    if not isinstance(thresholds, dict) or not all(
+        label in known and is_threshold(value) for label, value in thresholds.items()
+    ):
+        raise CatalogError(
+            f"catalog entry {entry.id} recommended_thresholds must map '_default' or "
+            "an output class to a number between 0 and 1"
         )
 
 

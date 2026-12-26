@@ -116,18 +116,14 @@ Example:
 
 ```json
 {
-  "categories": [
-    {
-      "id": "receipts",
-      "description": "Receipts and expense documents",
-      "match_terms": ["receipt", "invoice", "subtotal"]
-    },
-    {
-      "id": "family",
-      "description": "Family review",
-      "match_terms": ["family", "kids", "holiday"]
-    }
-  ]
+  "receipts": {
+    "enabled": true,
+    "rules": [{ "match_any": ["receipt", "invoice", "subtotal"] }]
+  },
+  "nsfw": {
+    "enabled": true,
+    "threshold": 0.9
+  }
 }
 ```
 
@@ -151,7 +147,8 @@ Example:
 {
   "receipts": {
     "image": {
-      "on_match": ["add_to_review_album", "add_tag"]
+      "on_match": ["add_to_review_album", "add_tag"],
+      "threshold": 0.7
     }
   },
   "family": {
@@ -161,6 +158,33 @@ Example:
   }
 }
 ```
+
+#### Threshold
+
+A policy applies only when the confidence of the result reaches the threshold, a number from 0 to 1. Below it, the scan records `no_action`, and the result is marked with `review_needed`. The first of these that is set counts:
+
+1. `threshold` in the policy, next to `on_match`;
+2. `threshold` in the category (dashboard only);
+3. the threshold that the [model catalog](../guides/models.md#primary-classifier) recommends for the active model (dashboard only);
+4. `0.5`.
+
+A stored threshold that is not a number from 0 to 1, for example from an older release, is ignored and the next one in the list counts. Each scan then writes one warning to the log, and `GET /api/me/categories` and `GET /api/me/policies` name it in `ignored_thresholds`.
+
+A changed threshold counts from the next scan on. Auto-scan and the command line skip assets they have finished already. To apply the new threshold to these too, start a scan by hand in the dashboard, or set `scanner.reprocess: true` in the config file for one command-line scan.
+
+In a config file for the command line, set `threshold` in the policy. A `threshold` in a category is refused there, and `classifier.thresholds` was never used.
+
+#### Failed actions
+
+This is about real runs on the command line, because scans of the service carry no action out.
+
+When an action fails, the next real run takes the asset again: it classifies the asset once more and repeats all its actions. That is safe, because every action only sets a state. An asset that is already in the album, tagged, archived, or locked stays as it is.
+
+The same goes for an asset that Immich cannot deliver, for example a photo without a preview: the scan counts an error and goes on, and the next real run tries it again. When Immich rejects the API key or cannot be reached, the scan ends with a message, and no asset loses a try. It also ends after 20 assets in a row with a server error or without an answer in time.
+
+After five real runs in a row that failed in one of these ways, the asset is skipped. `python -m mediarefinery report` lists it with its asset ID under "Given Up". It is tried again when it changes in Immich, or when you run a scan with `scanner.reprocess: true`, which looks at every asset again.
+
+A scan leaves out archived assets, so an asset that was archived while another of its actions failed is tried again only with `scanner.include_archived: true`, even when `scanner.reprocess` is on. With `--immich-http` this concerns only assets that you archived in Immich yourself, because the `archive` action is not supported there and always fails.
 
 ### Auto-Scan
 

@@ -70,11 +70,6 @@ classifier:
   device: cpu
   batch_size: 4
   image_size: 224
-  thresholds:
-    # Per-category or per-head; keys depend on profile.
-    review: 0.5
-    tag: 0.7
-    archive: 0.9
 
 video:
   enabled: false
@@ -112,6 +107,8 @@ reports:
 
 policies:
   # Shape: <category_id> -> <media_type> -> on_match action list.
+  # Optional next to on_match: threshold, a number from 0 to 1 (default 0.5). A result
+  # with a lower confidence gets no action.
   # Supported action names are documented in docs/admin/configuration.md.
   # delete/trash are invalid; archive requires actions.archive_enabled: true.
   needs_review:
