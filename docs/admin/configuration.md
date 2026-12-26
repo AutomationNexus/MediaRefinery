@@ -182,6 +182,8 @@ When an action fails, the next real run takes the asset again: it classifies the
 
 After five real runs in a row with a failed action, the asset is skipped. `python -m mediarefinery report` lists it with its asset ID under "Given Up". It is tried again when it changes in Immich, or when you run a scan with `scanner.reprocess: true`, which looks at every asset again.
 
+A scan leaves out archived assets, so an asset that was archived while another of its actions failed is tried again only with `scanner.include_archived: true`, even when `scanner.reprocess` is on. With `--immich-http` this concerns only assets that you archived in Immich yourself, because the `archive` action is not supported there and always fails.
+
 ### Auto-Scan
 
 Auto-scan is scheduled polling because Immich does not provide outbound webhooks for new uploads. A user must have:
