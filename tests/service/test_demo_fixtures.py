@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 import pytest
 
 httpx = pytest.importorskip("httpx")
@@ -148,6 +150,9 @@ def test_demo_mode_end_to_end_scan(tmp_path):
                 break
             time.sleep(0.05)
         assert body.get("status") == "completed", body
+        run = app.state.store.with_user(DEMO_USER_ID).get_run(run_id)
+        summary = json.loads(run["summary_json"])
+        assert (summary["processed"], summary["errors"]) == (3, 0)
 
 
 def test_demo_mode_app_uses_synthetic_login(tmp_path, monkeypatch):

@@ -253,7 +253,7 @@ def test_state_needs_processing_hook_respects_reprocess_and_checksum(tmp_path) -
     plan = ActionPlan("review_me", "image", ("no_action",), True)
 
     with StateStore(path) as store:
-        run_id = store.start_run(dry_run=True, command="scan")
+        run_id = store.start_run(dry_run=False, command="scan")
         store.record_classification(run_id, asset, result, plan)
 
         assert store.needs_processing(asset, reprocess=False) is False

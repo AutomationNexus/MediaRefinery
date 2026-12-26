@@ -53,10 +53,6 @@ classifier:
   device: cpu
   batch_size: 1
   image_size: 224
-  thresholds:
-    review: 0.5
-    tag: 0.7
-    archive: 0.9
 
 video:
   enabled: false

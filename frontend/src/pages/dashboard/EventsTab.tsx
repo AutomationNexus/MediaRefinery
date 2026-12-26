@@ -399,7 +399,7 @@ function EventList({
             }
           >
             <span className="block truncate font-medium">{event.title}</span>
-            <span className="text-xs text-slate-500 dark:text-slate-400">
+            <span className="text-xs text-slate-600 dark:text-slate-300">
               {t("events.list.count", { n: event.asset_count })}
             </span>
           </button>

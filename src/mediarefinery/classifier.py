@@ -76,6 +76,19 @@ class ClassificationResult:
     raw_label: str | None = None
     raw_labels: tuple[str, ...] = ()
 
+    @property
+    def confidence(self) -> float:
+        """Score of the label that led to the category.
+
+        Returns
+        -------
+        float
+        """
+        for label in (self.raw_label, self.category_id):
+            if label is not None and label in self.raw_scores:
+                return float(self.raw_scores[label])
+        return max((float(score) for score in self.raw_scores.values()), default=0.0)
+
 
 class ClassifierError(Exception):
     """Base exception for classifier setup and prediction failures."""
