@@ -116,18 +116,14 @@ Example:
 
 ```json
 {
-  "categories": [
-    {
-      "id": "receipts",
-      "description": "Receipts and expense documents",
-      "match_terms": ["receipt", "invoice", "subtotal"]
-    },
-    {
-      "id": "family",
-      "description": "Family review",
-      "match_terms": ["family", "kids", "holiday"]
-    }
-  ]
+  "receipts": {
+    "enabled": true,
+    "rules": [{ "match_any": ["receipt", "invoice", "subtotal"] }]
+  },
+  "nsfw": {
+    "enabled": true,
+    "threshold": 0.9
+  }
 }
 ```
 
@@ -151,7 +147,8 @@ Example:
 {
   "receipts": {
     "image": {
-      "on_match": ["add_to_review_album", "add_tag"]
+      "on_match": ["add_to_review_album", "add_tag"],
+      "threshold": 0.7
     }
   },
   "family": {
@@ -161,6 +158,19 @@ Example:
   }
 }
 ```
+
+#### Threshold
+
+A policy applies only when the confidence of the result reaches the threshold, a number from 0 to 1. Below it, the scan records `no_action`, and the result is marked with `review_needed`. The first of these that is set counts:
+
+1. `threshold` in the policy, next to `on_match`;
+2. `threshold` in the category (dashboard only);
+3. the threshold that the [model catalog](../guides/models.md#primary-classifier) recommends for the active model (dashboard only);
+4. `0.5`.
+
+A changed threshold counts from the next scan on. Auto-scan skips assets it has analysed already, so start a scan by hand to apply it to them.
+
+In a config file for the command line, `classifier.thresholds` was never used. Set `threshold` in the policy instead.
 
 ### Auto-Scan
 

@@ -87,9 +87,6 @@
           "size_bytes": 1416
         }
       ],
-      "recommended_thresholds": {
-        "line_confidence": 0.50
-      },
       "presets": ["generic", "document-review"],
       "notes": "Verified from Hugging Face model metadata for monkt/paddleocr-onnx. The top-level sha256 is a MediaRefinery manifest hash over the three pinned artifacts; each artifact is downloaded and verified independently before activation. Accuracy is tuned for English/Latin-script text and does not include orientation or document-unwarping preprocessing."
     },
@@ -116,7 +113,7 @@
         "nsfw": 0.85
       },
       "presets": ["sensitive-content-review", "generic"],
-      "notes": "ViT preprocessing: bilinear resize to 224x224, channel-first NCHW, normalised to [-1, 1] (mean 0.5 / std 0.5 per channel). Threshold of 0.85 mirrors the conservative sensitive-media preset; deployments should re-tune via the dashboard 'preview on N samples' button before enabling live actions."
+      "notes": "ViT preprocessing: bilinear resize to 224x224, channel-first NCHW, normalised to [-1, 1] (mean 0.5 / std 0.5 per channel). The recommended threshold of 0.85 is the conservative default; a policy can set its own."
     },
     {
       "id": "adamcodd-vit-nsfw-q4f16",

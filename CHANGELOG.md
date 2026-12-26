@@ -6,6 +6,12 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) an
 
 ## [Unreleased]
 
+### Changed
+
+- One threshold now decides whether a policy applies and whether a result needs a review: `threshold` in the policy, else in the category, else what the model catalog recommends for the active model, else `0.5`. Before, a policy applied at any confidence, and the recommendation of the catalog was not used. Command-line scans follow the same rule with the threshold of the policy or `0.5`, so they now leave unsure results alone.
+- A threshold that is not a number from 0 to 1 is refused. A new category from the dashboard no longer sets `0.5` by itself.
+- `classifier.thresholds` is gone from the example config files, because it was never used. A config file that still has it works and shows a warning.
+
 ### Fixed
 
 - A dry run on the command line no longer hides assets from a later real run. Before, `scan --dry-run` marked them as done, and the real run skipped them. State files that dry runs already marked are put right: the next real run takes these assets. It may also repeat an asset that had both a real run and a later dry run. An asset that changed and could not be read is tried again.

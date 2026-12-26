@@ -71,7 +71,10 @@ def run_scan(
     immich_client = client or MockImmichClient()
     extractor = MediaExtractor()
     classifier = create_classifier(config)
-    decisions = DecisionEngine(config)
+    decisions = DecisionEngine(
+        config,
+        recommended_thresholds=config.active_profile.recommended_thresholds,
+    )
     executor = ActionExecutor(
         config,
         immich_client,
@@ -160,6 +163,7 @@ def run_scan(
                 result.category_id,
                 asset.media_type,
                 dry_run=dry_run,
+                confidence=result.confidence,
                 asset_id=asset.asset_id,
             )
             store.record_classification_run(

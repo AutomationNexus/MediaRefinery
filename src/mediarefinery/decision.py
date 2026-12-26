@@ -1,10 +1,13 @@
 """Decision for MediaRefinery."""
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from .config import AppConfig
+from .config import AppConfig, is_threshold
+
+DEFAULT_THRESHOLD = 0.5
 
 SIDE_EFFECT_ACTIONS = frozenset(
     {"add_to_review_album", "add_tag", "archive", "move_to_locked_folder"}
@@ -104,14 +107,55 @@ class ActionPlan:
 class DecisionEngine:
     """Represent DecisionEngine."""
 
-    def __init__(self, config: AppConfig):
+    def __init__(
+        self,
+        config: AppConfig,
+        *,
+        recommended_thresholds: Mapping[str, float] | None = None,
+    ):
         """Initialize the instance.
 
         Parameters
         ----------
         config : AppConfig
+        recommended_thresholds : Mapping[str, float] | None, optional
+            What the model catalog recommends for the active model.
         """
         self._config = config
+        self._recommended_thresholds = dict(recommended_thresholds or {})
+
+    def threshold_for(self, category_id: str, media_type: str) -> float:
+        """Return the confidence a result needs before its policy applies.
+
+        The first of these that is set counts: the policy, the category, the
+        recommendation for the active model, ``DEFAULT_THRESHOLD``.
+
+        Parameters
+        ----------
+        category_id : str
+        media_type : str
+
+        Returns
+        -------
+        float
+        """
+        policy = self._config.policies.get(category_id)
+        rule = policy.get(media_type) if isinstance(policy, dict) else None
+        user_categories = self._config.raw.get("_user_categories")
+        category = (
+            user_categories.get(category_id)
+            if isinstance(user_categories, dict)
+            else None
+        )
+        for value in (
+            rule.get("threshold") if isinstance(rule, dict) else None,
+            category.get("threshold") if isinstance(category, dict) else None,
+            self._recommended_thresholds.get(category_id),
+            self._recommended_thresholds.get("_default"),
+        ):
+            if is_threshold(value):
+                return float(value)  # type: ignore[arg-type]
+        return DEFAULT_THRESHOLD
 
     def decide(
         self,
@@ -119,6 +163,7 @@ class DecisionEngine:
         media_type: str,
         dry_run: bool,
         *,
+        confidence: float,
         asset_id: str | None = None,
     ) -> ActionPlan:
         """Decide.
@@ -128,6 +173,7 @@ class DecisionEngine:
         category_id : str
         media_type : str
         dry_run : bool
+        confidence : float
         asset_id : str | None, optional
 
         Returns
@@ -175,6 +221,16 @@ class DecisionEngine:
                 asset_id=asset_id,
                 reason="invalid_policy",
                 error_code="invalid_policy",
+            )
+
+        if confidence < self.threshold_for(category_id, media_type):
+            return ActionPlan(
+                category_id=category_id,
+                media_type=media_type,
+                actions=SAFE_NO_ACTION,
+                dry_run=dry_run,
+                asset_id=asset_id,
+                reason="below_threshold",
             )
 
         actions = tuple(str(action) for action in configured_actions)

@@ -285,7 +285,10 @@ def make_real_runner(
                 else NoopOcrAnalyzer(status="disabled")
             )
             extractor = MediaExtractor()
-            decisions = DecisionEngine(config)
+            decisions = DecisionEngine(
+                config,
+                recommended_thresholds=classifier.profile.recommended_thresholds,
+            )
             executor = ActionExecutor(
                 config, client, dry_run_override=dry_run
             )
@@ -396,6 +399,9 @@ def make_real_runner(
                     preview_bytes=outcome.preview_bytes,
                     context=AnalysisContext(
                         categories=analysis_categories,
+                        threshold=decisions.threshold_for(
+                            outcome.result.category_id, asset.media_type
+                        ),
                         model_sha256=active_sha,
                         adult_subtype_model=adult_subtype_model_context,
                         adult_subtype_result=adult_subtype_result,
@@ -412,6 +418,7 @@ def make_real_runner(
                     outcome.result.category_id,
                     asset.media_type,
                     dry_run=dry_run,
+                    confidence=outcome.result.confidence,
                     asset_id=asset.asset_id,
                 )
                 for action_result in executor.execute(plan):

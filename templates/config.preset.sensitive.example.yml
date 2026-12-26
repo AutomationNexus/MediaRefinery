@@ -1,6 +1,6 @@
 # PRESET: sensitive-content-review (example; NOT a default product mode)
 # Stricter copy and defaults aligned with docs/admin/configuration.md and docs/guides/dashboard.md.
-# Dry-run, no auto-delete, conservative thresholds. Replace all placeholders.
+# Dry-run, no auto-delete. Replace all placeholders.
 # This file is for operators who need the NSFW-triage *style* use case; keep it opt-in.
 
 version: 1
@@ -41,10 +41,6 @@ classifier:
   profile: sensitive_local
   device: cpu
   batch_size: 1
-  thresholds:
-    review: 0.35
-    tag: 0.55
-    archive: 0.85
 
 video:
   enabled: true
