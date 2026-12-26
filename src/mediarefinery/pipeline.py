@@ -166,13 +166,7 @@ def run_scan(
                 confidence=result.confidence,
                 asset_id=asset.asset_id,
             )
-            store.record_classification_run(
-                run_id,
-                asset,
-                result,
-                config_snapshot_id=config_snapshot_id,
-                model_version_id=model_version_id,
-            )
+            store.upsert_asset(asset)
             action_plans.append(action_plan)
             log_event(
                 LOGGER,
@@ -226,6 +220,15 @@ def run_scan(
                         message=action_result.message,
                         details=action_result.as_dict(),
                     )
+            # This row marks the asset as done, so it comes after the actions: a
+            # scan that is cut off before takes the asset again.
+            store.record_classification_run(
+                run_id,
+                asset,
+                result,
+                config_snapshot_id=config_snapshot_id,
+                model_version_id=model_version_id,
+            )
 
         summary = summarize_scan(
             action_plans,

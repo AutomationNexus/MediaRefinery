@@ -172,6 +172,14 @@ A changed threshold counts from the next scan on. Auto-scan skips assets it has 
 
 In a config file for the command line, `classifier.thresholds` was never used. Set `threshold` in the policy instead.
 
+#### Failed actions
+
+This is about real runs on the command line, because scans of the service carry no action out.
+
+When an action fails, the next real run takes the asset again: it classifies the asset once more and repeats all its actions. That is safe, because every action only sets a state. An asset that is already in the album, tagged, archived, or locked stays as it is.
+
+After five real runs in a row with a failed action, the asset is skipped. `python -m mediarefinery report` lists it with its asset ID under "Given Up". It is tried again when it changes in Immich, or when you run a scan with `scanner.reprocess: true`, which looks at every asset again.
+
 ### Auto-Scan
 
 Auto-scan is scheduled polling because Immich does not provide outbound webhooks for new uploads. A user must have:

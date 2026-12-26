@@ -17,6 +17,9 @@ from .immich import AssetRef
 
 SCHEMA_VERSION = 1
 
+# After this many real runs in a row with a failed action an asset is left alone.
+MAX_FAILED_RUNS_IN_A_ROW = 5
+
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS config_snapshots (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -179,6 +182,22 @@ class ErrorReportCount:
 
 
 @dataclass(frozen=True)
+class GivenUpAction:
+    """An action that failed too often, so its asset is no longer tried.
+
+    Attributes
+    ----------
+    asset_id : str
+    action_name : str
+    error_code : str | None
+    """
+
+    asset_id: str
+    action_name: str
+    error_code: str | None
+
+
+@dataclass(frozen=True)
 class RunReport:
     """Represent RunReport.
 
@@ -201,6 +220,7 @@ class RunReport:
     by_category : dict[str, int]
     action_counts : tuple[ActionReportCount, ...]
     error_counts : tuple[ErrorReportCount, ...]
+    given_up : tuple[GivenUpAction, ...]
     """
 
     run_id: int
@@ -220,6 +240,7 @@ class RunReport:
     by_category: dict[str, int]
     action_counts: tuple[ActionReportCount, ...]
     error_counts: tuple[ErrorReportCount, ...]
+    given_up: tuple[GivenUpAction, ...] = ()
 
     @property
     def mode(self) -> str:
@@ -676,6 +697,10 @@ class StateStore:
         A dry run only looks, so it never counts as done for a real run. A dry
         run itself also skips what an earlier dry run has seen.
 
+        A real run takes an asset again when an action failed in its newest real
+        run, until that happened ``MAX_FAILED_RUNS_IN_A_ROW`` times in a row for
+        the same version of the asset.
+
         Parameters
         ----------
         asset : AssetRef
@@ -689,21 +714,31 @@ class StateStore:
         if reprocess:
             return True
 
-        row = self._conn.execute(
+        rows = self._conn.execute(
             """
-            SELECT c.asset_checksum FROM classification_runs AS c
+            SELECT c.asset_checksum, EXISTS (
+                SELECT 1 FROM action_runs AS a
+                WHERE a.asset_id = c.asset_id AND a.run_id = c.run_id
+                    AND a.success = 0
+            ) AS failed
+            FROM classification_runs AS c
             JOIN runs AS r ON r.id = c.run_id
             WHERE c.asset_id = ? AND (? OR r.dry_run = 0)
             ORDER BY c.id DESC
-            LIMIT 1
+            LIMIT ?
             """,
-            (asset.asset_id, dry_run),
-        ).fetchone()
-        if row is None:
+            (asset.asset_id, dry_run, MAX_FAILED_RUNS_IN_A_ROW),
+        ).fetchall()
+        if not rows:
             return True
-        if asset.checksum is None:
+        checksum = rows[0]["asset_checksum"]
+        if asset.checksum is not None and checksum != asset.checksum:
+            return True
+        if dry_run or not rows[0]["failed"]:
             return False
-        return bool(row["asset_checksum"] != asset.checksum)
+        return len(rows) < MAX_FAILED_RUNS_IN_A_ROW or not all(
+            row["failed"] and row["asset_checksum"] == checksum for row in rows
+        )
 
     def get_asset(self, asset_id: str) -> sqlite3.Row | None:
         """Return asset.
@@ -838,6 +873,7 @@ class StateStore:
             ),
             action_counts=action_counts,
             error_counts=error_counts,
+            given_up=self._report_given_up(selected_run_id),
         )
 
     def get_config_snapshot(self, snapshot_id: int) -> sqlite3.Row | None:
@@ -1304,6 +1340,48 @@ class StateStore:
                 message_code=str(row["message_code"]),
                 total=int(row["total"]),
                 affected_assets=int(row["affected_assets"] or 0),
+            )
+            for row in cursor
+        )
+
+    def _report_given_up(self, run_id: int) -> tuple[GivenUpAction, ...]:
+        """Return what the real runs up to this one no longer try."""
+        cursor = self._conn.execute(
+            """
+            WITH tries AS (
+                SELECT c.asset_id, c.run_id, c.asset_checksum,
+                    ROW_NUMBER() OVER (
+                        PARTITION BY c.asset_id ORDER BY c.id DESC
+                    ) AS age,
+                    EXISTS (
+                        SELECT 1 FROM action_runs AS a
+                        WHERE a.asset_id = c.asset_id AND a.run_id = c.run_id
+                            AND a.success = 0
+                    ) AS failed
+                FROM classification_runs AS c
+                JOIN runs AS r ON r.id = c.run_id
+                WHERE r.dry_run = 0 AND c.run_id <= :run_id
+            ),
+            given_up AS (
+                SELECT asset_id, MAX(run_id) AS run_id FROM tries
+                WHERE age <= :limit
+                GROUP BY asset_id
+                HAVING SUM(failed) = :limit
+                    AND COUNT(DISTINCT COALESCE(asset_checksum, '')) = 1
+            )
+            SELECT DISTINCT a.asset_id, a.action_name, a.error_code
+            FROM action_runs AS a
+            JOIN given_up AS g ON g.asset_id = a.asset_id AND g.run_id = a.run_id
+            WHERE a.success = 0
+            ORDER BY a.asset_id, a.action_name
+            """,
+            {"run_id": run_id, "limit": MAX_FAILED_RUNS_IN_A_ROW},
+        )
+        return tuple(
+            GivenUpAction(
+                asset_id=str(row["asset_id"]),
+                action_name=str(row["action_name"]),
+                error_code=row["error_code"],
             )
             for row in cursor
         )
