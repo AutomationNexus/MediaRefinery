@@ -5,10 +5,14 @@ almost no data, so the lists get their rows from ``FAKE_API``; a screen can
 replace an answer, for example to show an error. Each screen is opened once and
 checked in both themes at the three widths of the design contract. Theme and
 width are pure CSS here, so the page needs no reload in between.
+
+What axe could not decide by itself ("incomplete") fails no test. It is printed
+to the log, also when the test passes, so that a person can look at it.
 """
 
 import json
 import re
+from collections import defaultdict
 
 import pytest
 
@@ -136,6 +140,20 @@ FAILED = (500, {"detail": "Something went wrong"})
 
 
 @pytest.fixture
+def assert_accessible(capfd):
+    """Return the check of a page; it prints past the capture of pytest."""
+
+    def _check(page):
+        violations, incomplete = _run_axe(page)
+        with capfd.disabled():
+            for (rule, target), places in incomplete.items():
+                print(f"\naxe incomplete: {rule}: {target} ({', '.join(places)})")
+        assert not violations, "\n".join(violations)
+
+    return _check
+
+
+@pytest.fixture
 def show(browser, signed_in_server):
     """Return a function that opens the dashboard with some answers replaced."""
     contexts = []
@@ -164,11 +182,12 @@ def show(browser, signed_in_server):
         context.close()
 
 
-def assert_accessible(page):
+def _run_axe(page):
     """Check the page as it is now, in both themes and at every width."""
     from axe_playwright_python.sync_playwright import Axe
 
-    found = []
+    violations = []
+    incomplete = defaultdict(list)
     for theme, background in THEMES.items():
         page.emulate_media(color_scheme=theme)
         shown = page.evaluate("getComputedStyle(document.body).backgroundColor")
@@ -177,19 +196,22 @@ def assert_accessible(page):
             page.set_viewport_size({"width": width, "height": height})
             result = Axe().run(page, options=AXE_OPTIONS).response
             assert result["passes"], "axe checked nothing"
-            found += [
+            violations += [
                 f"{theme} {width}: {rule['id']}: {node['target']}\n    {node['failureSummary']}"
                 for rule in result["violations"]
                 for node in rule["nodes"]
             ]
-    assert not found, "\n".join(found)
+            for rule in result["incomplete"]:
+                for node in rule["nodes"]:
+                    incomplete[rule["id"], str(node["target"])].append(f"{theme} {width}")
+    return violations, incomplete
 
 
 def _open_tab(page, name):
     page.get_by_role("tab", name=name).click()
 
 
-def test_terms(show):
+def test_terms(show, assert_accessible):
     """First start: the terms, and the step after them when saving fails."""
     page = show(
         signed_in=False,
@@ -206,7 +228,7 @@ def test_terms(show):
     assert_accessible(page)
 
 
-def test_login(show):
+def test_login(show, assert_accessible):
     """The sign-in page, empty and after a wrong password."""
     page = show(signed_in=False, api={"/api/auth/login": (401, {"detail": "invalid"})})
     page.get_by_label("Email").wait_for()
@@ -219,14 +241,14 @@ def test_login(show):
     assert_accessible(page)
 
 
-def test_server_not_reachable(show):
+def test_server_not_reachable(show, assert_accessible):
     """The page shown when the first request fails."""
     page = show(api={"/api/setup/bootstrap": FAILED})
     page.get_by_role("alert").wait_for()
     assert_accessible(page)
 
 
-def test_no_model_for_a_user(show):
+def test_no_model_for_a_user(show, assert_accessible):
     """A user who is no admin, while no model is installed."""
     me = {"user_id": "u", "email": "user@example.com", "name": "User", "is_admin": False}
     page = show(api={"/api/me": (200, me), "/api/models": (200, {"installed": []})})
@@ -234,7 +256,7 @@ def test_no_model_for_a_user(show):
     assert_accessible(page)
 
 
-def test_install_wizard(show):
+def test_install_wizard(show, assert_accessible):
     """Choose a model, read its license, and see the download fail."""
     page = show(
         api={"/api/models": (200, {"installed": []}), "/api/models/install": FAILED}
@@ -252,7 +274,7 @@ def test_install_wizard(show):
     assert_accessible(page)
 
 
-def test_api_key_wizard(show):
+def test_api_key_wizard(show, assert_accessible):
     """The API key step, after the server refused the key."""
     page = show(
         api={
@@ -267,7 +289,7 @@ def test_api_key_wizard(show):
     assert_accessible(page)
 
 
-def test_runs(show):
+def test_runs(show, assert_accessible):
     """The list of runs and one run with its errors."""
     page = show()
     page.get_by_role("cell", name="#1").wait_for()
@@ -278,7 +300,7 @@ def test_runs(show):
     assert_accessible(page)
 
 
-def test_open_dialog(show):
+def test_open_dialog(show, assert_accessible):
     """The question before an undo, and the error of a failed undo."""
     page = show(api={"/api/scans/1/undo": FAILED})
     page.get_by_role("button", name="Undo").first.click()
@@ -291,14 +313,14 @@ def test_open_dialog(show):
     assert_accessible(page)
 
 
-def test_loading_a_list_fails(show):
+def test_loading_a_list_fails(show, assert_accessible):
     """A tab that shows an error in place of its list."""
     page = show(api={"/api/scans": FAILED})
     page.get_by_role("alert").wait_for()
     assert_accessible(page)
 
 
-def test_changed_model_notice(show):
+def test_changed_model_notice(show, assert_accessible):
     """The notice that a new model asks for a new scan."""
     answer = {"categories": {}, "needs_reclassify": True}
     page = show(api={"/api/me/categories": (200, answer)})
@@ -306,7 +328,7 @@ def test_changed_model_notice(show):
     assert_accessible(page)
 
 
-def test_audit(show):
+def test_audit(show, assert_accessible):
     """The audit log with more than one page."""
     page = show()
     _open_tab(page, "Audit")
@@ -314,7 +336,7 @@ def test_audit(show):
     assert_accessible(page)
 
 
-def test_assets(show):
+def test_assets(show, assert_accessible):
     """The assets with the details of one of them open."""
     page = show()
     _open_tab(page, "Assets")
@@ -323,17 +345,30 @@ def test_assets(show):
     assert_accessible(page)
 
 
-def test_events(show):
-    """The events with one of them open."""
+def test_events(show, assert_accessible):
+    """The events with one of them open, and the questions before a change."""
     page = show()
     _open_tab(page, "Events")
     page.get_by_role("button", name="Day at the lake").click()
     page.get_by_role("heading", name="Day at the lake").wait_for()
     assert_accessible(page)
 
+    def check_dialog(button, title):
+        page.get_by_role("button", name=button, exact=True).click()
+        dialog = page.get_by_role("dialog", name=title)
+        dialog.get_by_role("heading").wait_for()
+        assert_accessible(page)
+        dialog.get_by_role("button", name="Cancel").click()
+        dialog.wait_for(state="detached")
 
-def test_models(show):
-    """The installed models, the catalog, and the question before an install."""
+    page.get_by_label("Merge another event into this one").select_option("Walk")
+    check_dialog("Merge", "Merge these events?")
+    check_dialog("Remove", "Remove this asset from the event?")
+    check_dialog("Reset automatic grouping", "Reset automatic grouping?")
+
+
+def test_models(show, assert_accessible):
+    """The models, and the questions before an install and an uninstall."""
     page = show()
     _open_tab(page, "Models")
     install = page.get_by_role("button", name="Install", exact=True).first
@@ -343,9 +378,15 @@ def test_models(show):
     install.click()
     page.get_by_role("dialog").get_by_role("heading").wait_for()
     assert_accessible(page)
+    page.keyboard.press("Escape")
+    page.get_by_role("dialog").wait_for(state="detached")
+
+    page.get_by_role("button", name="Uninstall", exact=True).first.click()
+    page.get_by_role("dialog", name="Uninstall").get_by_role("heading").wait_for()
+    assert_accessible(page)
 
 
-def test_settings(show):
+def test_settings(show, assert_accessible):
     """The settings, and the two dialogs that ask for a text."""
     page = show()
     _open_tab(page, "Settings")
