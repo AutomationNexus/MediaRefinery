@@ -11,9 +11,9 @@ from io import BytesIO
 from typing import Any
 
 from .classifier import ClassificationResult
+from .decision import DEFAULT_THRESHOLD
 from .immich import AssetRef
 
-DEFAULT_SAFETY_THRESHOLD = 0.85
 LOW_RESOLUTION_EDGE = 720
 TEXT_DENSITY_DOCUMENT_THRESHOLD = 0.18
 
@@ -48,12 +48,14 @@ class AnalysisContext:
     Attributes
     ----------
     categories : Mapping[str, Any]
+    threshold : float
     model_sha256 : str | None
     adult_subtype_model : AdultSubtypeModelContext | None
     adult_subtype_result : ClassificationResult | None
     """
 
     categories: Mapping[str, Any]
+    threshold: float = DEFAULT_THRESHOLD
     model_sha256: str | None = None
     adult_subtype_model: AdultSubtypeModelContext | None = None
     adult_subtype_result: ClassificationResult | None = None
@@ -97,7 +99,9 @@ def analyze_asset(
     metadata = _merged_metadata(asset.metadata, classifier_metadata)
     categories = context.categories if context is not None else {}
     media_info = _media_info(asset, metadata)
-    safety = _safety_signal(result, categories)
+    safety = _safety_signal(
+        result, context.threshold if context is not None else DEFAULT_THRESHOLD
+    )
     people = _people_signal(metadata)
     ocr = _ocr_signal(metadata)
     sfw_facets = _sfw_facets(
@@ -254,30 +258,16 @@ def _media_info(asset: AssetRef, metadata: Mapping[str, str]) -> dict[str, Any]:
     }
 
 
-def _safety_signal(
-    result: ClassificationResult,
-    categories: Mapping[str, Any],
-) -> dict[str, Any]:
-    scores = {str(k).lower(): float(v) for k, v in result.raw_scores.items()}
+def _safety_signal(result: ClassificationResult, threshold: float) -> dict[str, Any]:
     label = str(result.category_id or result.raw_label or "unknown").lower()
-    confidence = scores.get(label)
-    if confidence is None and scores:
-        confidence = max(scores.values())
-    if confidence is None:
-        confidence = 0.0
-
-    if label not in SAFETY_LABELS:
-        safety_label = "unknown"
-    else:
-        safety_label = label
-    threshold = _threshold_for(label, categories)
-    review_needed = safety_label == "unknown" or confidence < threshold
+    confidence = result.confidence
+    safety_label = label if label in SAFETY_LABELS else "unknown"
     return {
         "label": safety_label,
         "source_label": label,
         "confidence": confidence,
         "threshold": threshold,
-        "review_needed": review_needed,
+        "review_needed": safety_label == "unknown" or confidence < threshold,
     }
 
 
@@ -733,15 +723,6 @@ def _review_queues(
     if sfw_facets:
         queues.append("sfw")
     return _dedupe_strings(queues)
-
-
-def _threshold_for(label: str, categories: Mapping[str, Any]) -> float:
-    raw = categories.get(label)
-    if isinstance(raw, Mapping):
-        threshold = raw.get("threshold")
-        if isinstance(threshold, (int, float)) and not isinstance(threshold, bool):
-            return max(0.0, min(1.0, float(threshold)))
-    return DEFAULT_SAFETY_THRESHOLD if label == "nsfw" else 0.5
 
 
 def _adult_subtype_threshold(label: str, thresholds: Mapping[str, float]) -> float:

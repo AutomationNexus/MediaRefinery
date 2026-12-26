@@ -38,20 +38,18 @@ from ..classifier import (
     ConfiguredClassifier,
     NoopClassifier,
 )
-from ..config import AppConfig, Category, ClassifierProfile
+from ..config import AppConfig, Category, ClassifierProfile, unusable_thresholds
 from ..decision import DecisionEngine
 from ..extractor import MediaExtractionError, MediaExtractor
 from ..immich import AssetRef, ImmichClient, ImmichClientError, MockImmichClient
 from ..ocr import NoopOcrAnalyzer, OcrAnalyzer, OcrInput, ocr_result_metadata
+from ..pipeline import MAX_IMMICH_ERRORS_IN_A_ROW
 from ..scanner import AssetScanner
 from .config import MediaSamplingConfig
 from .scheduler import ScanRejected, SubmittedScan, submit_scan
 from .state_store import StateStore, UserScopedState
 
 log = logging.getLogger("mediarefinery.service.runner")
-
-# After this many failed requests in a row Immich counts as unavailable.
-MAX_IMMICH_ERRORS_IN_A_ROW = 20
 
 
 ImmichFactory = Callable[[str], ImmichClient]
@@ -269,6 +267,19 @@ def make_real_runner(
         immich_errors_in_a_row = 0
         try:
             config = f.config_factory(scoped)
+            ignored = unusable_thresholds(
+                categories=config.raw.get("_user_categories"),
+                policies=config.policies,
+            )
+            if ignored:
+                # The names of categories are private, so the log has no paths.
+                log.warning(
+                    "%d stored thresholds are ignored, because they are not a "
+                    "number from 0 to 1; GET /api/me/categories and "
+                    "/api/me/policies list them",
+                    len(ignored),
+                    extra={"user_id": user_id, "run_id": run_id},
+                )
             client = f.immich_factory(user_id)
             classifier = f.classifier_factory(active_sha)
             active_adult_subtype_model = store.active_adult_subtype_model()
@@ -285,7 +296,10 @@ def make_real_runner(
                 else NoopOcrAnalyzer(status="disabled")
             )
             extractor = MediaExtractor()
-            decisions = DecisionEngine(config)
+            decisions = DecisionEngine(
+                config,
+                recommended_thresholds=classifier.profile.recommended_thresholds,
+            )
             executor = ActionExecutor(
                 config, client, dry_run_override=dry_run
             )
@@ -396,6 +410,9 @@ def make_real_runner(
                     preview_bytes=outcome.preview_bytes,
                     context=AnalysisContext(
                         categories=analysis_categories,
+                        threshold=decisions.threshold_for(
+                            outcome.result.category_id, asset.media_type
+                        ),
                         model_sha256=active_sha,
                         adult_subtype_model=adult_subtype_model_context,
                         adult_subtype_result=adult_subtype_result,
@@ -412,6 +429,7 @@ def make_real_runner(
                     outcome.result.category_id,
                     asset.media_type,
                     dry_run=dry_run,
+                    confidence=outcome.result.confidence,
                     asset_id=asset.asset_id,
                 )
                 for action_result in executor.execute(plan):

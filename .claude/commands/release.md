@@ -21,6 +21,9 @@ authority and confirmation"). Tag only when the user explicitly requests it.
 
 <!-- repo-specific -->
 
+Before a promote, the entries under "Unreleased" in `CHANGELOG.md` get the new version and
+date as their heading, by a normal pull request into `dev`. "Unreleased" stays on top, empty.
+
 Check `dev` CI status with `gh run list --repo automationnexus/MediaRefinery --branch dev
 --limit 5`; use `gh run view <id> --log-failed` for failures. Never push directly to
 `dev`/`main`; the documented manual fallback requires explicit user approval.

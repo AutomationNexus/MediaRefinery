@@ -3,7 +3,8 @@ from __future__ import annotations
 
 import os
 import re
-from dataclasses import dataclass
+import warnings
+from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any
@@ -98,6 +99,7 @@ class ClassifierProfile:
     input_name : str | None
     output_name : str | None
     output_kind : str
+    recommended_thresholds : dict[str, float]
     """
 
     name: str
@@ -112,6 +114,7 @@ class ClassifierProfile:
     input_name: str | None = None
     output_name: str | None = None
     output_kind: str = OUTPUT_KIND_PROBABILITIES
+    recommended_thresholds: dict[str, float] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -390,6 +393,11 @@ def _validate_categories(data: Any, errors: list[str]) -> list[Category]:
         description = item.get("description")
         if description is not None and not isinstance(description, str):
             errors.append(f"{path}.description: must be a string when present")
+        if "threshold" in item:
+            errors.append(
+                f"{path}.threshold: not used here; set "
+                f"policies.{category_id}.<media type>.threshold instead"
+            )
         categories.append(Category(id=category_id, description=description))
 
     return categories
@@ -520,6 +528,14 @@ def _validate_classifier_selection(
 
     if profiles and active_profile not in profiles:
         errors.append(f"classifier.profile: unknown profile '{active_profile}'")
+
+    if "thresholds" in data:
+        warnings.warn(
+            "classifier.thresholds is not used; set 'threshold' next to 'on_match' "
+            "in the policy instead",
+            UserWarning,
+            stacklevel=2,
+        )
 
     return active_profile
 
@@ -750,6 +766,36 @@ def _validate_actions(data: Any, errors: list[str]) -> bool:
     return archive_enabled is True
 
 
+def is_threshold(value: object) -> bool:
+    """Return whether a value can be used as a threshold for a confidence."""
+    return (
+        isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and 0.0 <= value <= 1.0
+    )
+
+
+def unusable_thresholds(*, categories: Any = None, policies: Any = None) -> list[str]:
+    """Return the paths of all thresholds that are not a number from 0 to 1."""
+    rules: list[tuple[str, Any]] = []
+    if isinstance(categories, dict):
+        rules += [(f"categories.{key}", value) for key, value in categories.items()]
+    if isinstance(policies, dict):
+        rules += [
+            (f"policies.{key}.{media_type}", rule)
+            for key, policy in policies.items()
+            if isinstance(policy, dict)
+            for media_type, rule in policy.items()
+        ]
+    return [
+        f"{path}.threshold"
+        for path, rule in rules
+        if isinstance(rule, dict)
+        and "threshold" in rule
+        and not is_threshold(rule["threshold"])
+    ]
+
+
 def _validate_policies(
     data: Any, category_ids: set[str], archive_enabled: bool, errors: list[str]
 ) -> None:
@@ -776,6 +822,9 @@ def _validate_policies(
             if not isinstance(rule, dict):
                 errors.append(f"{rule_path}: must be a mapping")
                 continue
+
+            if "threshold" in rule and not is_threshold(rule["threshold"]):
+                errors.append(f"{rule_path}.threshold: must be a number between 0 and 1")
 
             on_match = rule.get("on_match")
             if not isinstance(on_match, list):
