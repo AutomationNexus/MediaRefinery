@@ -9,10 +9,11 @@ on:
         options: [patch, minor, major]
         default: patch
 
+# The shared workflow only reads with this token. It pushes its branch and opens the
+# pull request with the token of the CI-Bot.
 permissions:
-  actions: write
-  contents: write
-  pull-requests: write
+  actions: read
+  contents: read
 
 concurrency:
   group: promote-dev-to-main
