@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   ci:
-    uses: automationnexus/.github/.github/workflows/ci.yml@v1
+    uses: automationnexus/.github/.github/workflows/ci.yml@feat/stricter-checks
     with:
       branch-model: main-dev
       main-source-allow-glob: 'sync/publish-main-*'
