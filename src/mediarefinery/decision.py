@@ -223,7 +223,8 @@ class DecisionEngine:
                 error_code="invalid_policy",
             )
 
-        if confidence < self.threshold_for(category_id, media_type):
+        # "not >=" also catches NaN, which is neither below nor above a number.
+        if not confidence >= self.threshold_for(category_id, media_type):
             return ActionPlan(
                 category_id=category_id,
                 media_type=media_type,

@@ -393,6 +393,11 @@ def _validate_categories(data: Any, errors: list[str]) -> list[Category]:
         description = item.get("description")
         if description is not None and not isinstance(description, str):
             errors.append(f"{path}.description: must be a string when present")
+        if "threshold" in item:
+            errors.append(
+                f"{path}.threshold: not used here; set "
+                f"policies.{category_id}.<media type>.threshold instead"
+            )
         categories.append(Category(id=category_id, description=description))
 
     return categories

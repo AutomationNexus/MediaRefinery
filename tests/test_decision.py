@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from mediarefinery.classifier import ClassificationResult
-from mediarefinery.config import ConfigError, validate_config_data
+from mediarefinery.cli import main
+from mediarefinery.config import ConfigError, load_config, validate_config_data
 from mediarefinery.decision import DecisionEngine
 
 
@@ -126,6 +129,7 @@ def test_decision_unknown_category_fails_safely_to_no_action() -> None:
         (0.699, ("no_action",), "below_threshold"),
         (0.7, ("add_tag",), "policy_match"),
         (0.701, ("add_tag",), "policy_match"),
+        (float("nan"), ("no_action",), "below_threshold"),
     ],
 )
 def test_decision_applies_a_policy_only_from_its_threshold_on(
@@ -166,6 +170,23 @@ def test_config_refuses_a_threshold_that_is_no_share(threshold: object) -> None:
 
     with pytest.raises(ConfigError, match="image.threshold: must be a number between"):
         validate_config_data(raw)
+
+
+def test_config_refuses_a_threshold_in_a_category(tmp_path, capsys) -> None:
+    """It was ignored; the message has to say where the threshold belongs."""
+    text = Path("templates/config.example.yml").read_text(encoding="utf-8")
+    first = load_config("templates/config.example.yml").categories[0].id
+    path = tmp_path / "config.yml"
+    path.write_text(
+        text.replace(f"- id: {first}\n", f"- id: {first}\n    threshold: 0.99\n", 1),
+        encoding="utf-8",
+    )
+
+    assert main(["scan", "--config", str(path)]) == 1
+
+    error = capsys.readouterr().err
+    assert "Scan aborted: config invalid" in error
+    assert f"categories[0].threshold: not used here; set policies.{first}." in error
 
 
 def test_config_says_that_the_old_thresholds_are_not_used() -> None:
