@@ -285,9 +285,9 @@ def _given_up_section(report: RunReport) -> list[str]:
     lines = [
         "## Given Up",
         "",
-        f"An action failed in {MAX_FAILED_RUNS_IN_A_ROW} real runs in a row for these "
-        "assets. They are skipped until they change or a scan runs with "
-        "`scanner.reprocess: true`.",
+        f"In {MAX_FAILED_RUNS_IN_A_ROW} real runs in a row an action failed for these "
+        "assets, or Immich did not deliver them (`read_asset`). They are skipped until "
+        "they change or a scan runs with `scanner.reprocess: true`.",
         "",
         "| Asset | Action | Error code |",
         "| --- | --- | --- |",

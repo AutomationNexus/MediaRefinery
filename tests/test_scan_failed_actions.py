@@ -33,6 +33,7 @@ def _scan(
     checksum: str | None = "sha256:one",
     dry_run: bool = False,
     reprocess: bool = False,
+    listed: int = 1,
 ) -> tuple[ScanSummary, _Album]:
     raw = dict(load_config("templates/config.example.yml").raw)
     raw["actions"] = {**raw["actions"], "dry_run": False}
@@ -45,7 +46,8 @@ def _scan(
                 checksum=checksum,
                 metadata={"mock_raw_label": "raw_flag"},
             )
-        ],
+        ]
+        * listed,
         capabilities=ImmichCapabilities(tags=True),
     )
     client.broken = broken
@@ -102,6 +104,17 @@ def test_action_that_never_works_is_given_up_and_listed(tmp_path) -> None:
         assert "| asset-1 | add_to_review_album | album_action_failed |" in _report(path)
         quiet, _ = _scan(path, broken=True)
         assert (quiet.processed, quiet.skipped, quiet.errors) == (0, 1, 0)
+
+
+def test_asset_listed_twice_in_a_scan_uses_one_try(tmp_path) -> None:
+    """The limit counts runs, however often Immich lists the asset in each."""
+    path = tmp_path / "state.sqlite3"
+
+    for _ in range(MAX_FAILED_RUNS_IN_A_ROW):
+        assert "## Given Up" not in (_report(path) if path.exists() else "")
+        assert _scan(path, broken=True, listed=2)[0].errors >= 1
+    assert "## Given Up" in _report(path)
+    assert _scan(path, broken=True, listed=2)[0].skipped == 2
 
 
 def test_changed_asset_and_reprocess_start_again_after_giving_up(tmp_path) -> None:

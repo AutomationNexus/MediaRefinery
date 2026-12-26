@@ -7,6 +7,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TextIO
 
+import httpx
+
 from .actions import ActionExecutionResult, ActionExecutor
 from .classifier import (
     ClassificationResult,
@@ -18,13 +20,16 @@ from .classifier import (
 from .config import AppConfig
 from .decision import ActionPlan, DecisionEngine
 from .extractor import MediaExtractionError, MediaExtractor
-from .immich import AssetRef, ImmichClient, MockImmichClient
+from .immich import AssetRef, ImmichClient, ImmichClientError, MockImmichClient
 from .observability import elapsed_ms, log_event, monotonic_time
 from .reporter import Reporter, ScanSummary, summarize_scan
 from .scanner import AssetScanner
 from .state import StateStore
 
 LOGGER = logging.getLogger("mediarefinery.pipeline")
+
+# After this many failed requests in a row Immich counts as unavailable.
+MAX_IMMICH_ERRORS_IN_A_ROW = 20
 
 
 @dataclass(frozen=True)
@@ -83,6 +88,7 @@ def run_scan(
     reporter = Reporter()
     action_plans: list[ActionPlan] = []
     error_count = 0
+    server_errors_in_a_row = 0
     run_start = monotonic_time()
     log_event(LOGGER, "scan.start", duration_ms=0)
 
@@ -117,7 +123,35 @@ def run_scan(
                     classifier,
                     config,
                 )
+            except ImmichClientError as exc:
+                if _concerns_every_asset(exc):
+                    raise
+                error_count += 1
+                store.upsert_asset(asset)
+                store.record_error(
+                    run_id=run_id,
+                    asset_id=asset.asset_id,
+                    stage="immich",
+                    message_code=exc.error_code,
+                    message=str(exc),
+                    asset_checksum=asset.checksum,
+                )
+                log_event(
+                    LOGGER,
+                    "asset.error",
+                    asset_id=asset.asset_id,
+                    duration_ms=elapsed_ms(asset_start),
+                    error_code=exc.error_code,
+                )
+                # An answer like "not found" is about this asset only.
+                server_errors_in_a_row = (
+                    server_errors_in_a_row + 1 if _is_server_error(exc) else 0
+                )
+                if server_errors_in_a_row >= MAX_IMMICH_ERRORS_IN_A_ROW:
+                    raise
+                continue
             except MediaExtractionError as exc:
+                server_errors_in_a_row = 0
                 error_count += 1
                 store.upsert_asset(asset)
                 store.record_error(
@@ -137,6 +171,7 @@ def run_scan(
                 )
                 continue
             except ClassifierError as exc:
+                server_errors_in_a_row = 0
                 error_count += 1
                 store.upsert_asset(asset)
                 store.record_error(
@@ -159,6 +194,7 @@ def run_scan(
                 )
                 continue
 
+            server_errors_in_a_row = 0
             action_plan = decisions.decide(
                 result.category_id,
                 asset.media_type,
@@ -257,6 +293,23 @@ def run_scan(
 
     reporter.write_scan_summary(summary, stream or sys.stdout)
     return summary
+
+
+def _timed_out(exc: ImmichClientError) -> bool:
+    """Return whether the server took the request but did not answer in time."""
+    return isinstance(exc.__cause__, httpx.ReadTimeout)
+
+
+def _concerns_every_asset(exc: ImmichClientError) -> bool:
+    """Return whether the next asset would fail for the same reason."""
+    if exc.error_code == "network_unreachable":
+        return not _timed_out(exc)
+    return exc.error_code == "auth_failed"
+
+
+def _is_server_error(exc: ImmichClientError) -> bool:
+    status = exc.status_code
+    return _timed_out(exc) or (status is not None and (status == 429 or status >= 500))
 
 
 def _classify_asset(

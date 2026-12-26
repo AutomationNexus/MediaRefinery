@@ -43,15 +43,13 @@ from ..decision import DecisionEngine
 from ..extractor import MediaExtractionError, MediaExtractor
 from ..immich import AssetRef, ImmichClient, ImmichClientError, MockImmichClient
 from ..ocr import NoopOcrAnalyzer, OcrAnalyzer, OcrInput, ocr_result_metadata
+from ..pipeline import MAX_IMMICH_ERRORS_IN_A_ROW
 from ..scanner import AssetScanner
 from .config import MediaSamplingConfig
 from .scheduler import ScanRejected, SubmittedScan, submit_scan
 from .state_store import StateStore, UserScopedState
 
 log = logging.getLogger("mediarefinery.service.runner")
-
-# After this many failed requests in a row Immich counts as unavailable.
-MAX_IMMICH_ERRORS_IN_A_ROW = 20
 
 
 ImmichFactory = Callable[[str], ImmichClient]

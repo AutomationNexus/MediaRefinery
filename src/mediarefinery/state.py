@@ -98,10 +98,14 @@ CREATE TABLE IF NOT EXISTS errors (
     message_code TEXT NOT NULL,
     message TEXT,
     details_json TEXT,
+    asset_checksum TEXT,
     at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY(run_id) REFERENCES runs(id),
     FOREIGN KEY(asset_id) REFERENCES assets(asset_id)
 );
+
+CREATE INDEX IF NOT EXISTS idx_errors_asset_run
+    ON errors(asset_id, run_id);
 
 CREATE INDEX IF NOT EXISTS idx_classification_runs_asset_processed
     ON classification_runs(asset_id, processed_at);
@@ -183,7 +187,9 @@ class ErrorReportCount:
 
 @dataclass(frozen=True)
 class GivenUpAction:
-    """An action that failed too often, so its asset is no longer tried.
+    """What failed too often, so that its asset is no longer tried.
+
+    ``action_name`` is ``read_asset`` when Immich did not deliver the asset.
 
     Attributes
     ----------
@@ -639,6 +645,7 @@ class StateStore:
         asset_id: str | None = None,
         message: str | None = None,
         details: Mapping[str, Any] | None = None,
+        asset_checksum: str | None = None,
     ) -> int:
         """Record error.
 
@@ -650,6 +657,8 @@ class StateStore:
         asset_id : str | None, optional
         message : str | None, optional
         details : Mapping[str, Any] | None, optional
+        asset_checksum : str | None, optional
+            Version of the asset that the run could not read.
 
         Returns
         -------
@@ -671,9 +680,10 @@ class StateStore:
                 stage,
                 message_code,
                 message,
-                details_json
+                details_json,
+                asset_checksum
             )
-            VALUES (?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 run_id,
@@ -682,6 +692,7 @@ class StateStore:
                 _safe_code(message_code),
                 _safe_error_text(message) if message is not None else None,
                 details_json,
+                asset_checksum,
             ),
         )
         self._conn.commit()
@@ -698,8 +709,9 @@ class StateStore:
         run itself also skips what an earlier dry run has seen.
 
         A real run takes an asset again when an action failed in its newest real
-        run, until that happened ``MAX_FAILED_RUNS_IN_A_ROW`` times in a row for
-        the same version of the asset.
+        run, or when Immich did not deliver it there, until that happened in
+        ``MAX_FAILED_RUNS_IN_A_ROW`` real runs in a row for the same version of
+        the asset.
 
         Parameters
         ----------
@@ -714,27 +726,31 @@ class StateStore:
         if reprocess:
             return True
 
+        if dry_run:
+            seen = self._conn.execute(
+                """
+                SELECT asset_checksum FROM classification_runs
+                WHERE asset_id = ? ORDER BY id DESC LIMIT 1
+                """,
+                (asset.asset_id,),
+            ).fetchone()
+            return seen is None or (
+                asset.checksum is not None and seen["asset_checksum"] != asset.checksum
+            )
+
         rows = self._conn.execute(
-            """
-            SELECT c.asset_checksum, EXISTS (
-                SELECT 1 FROM action_runs AS a
-                WHERE a.asset_id = c.asset_id AND a.run_id = c.run_id
-                    AND a.success = 0
-            ) AS failed
-            FROM classification_runs AS c
-            JOIN runs AS r ON r.id = c.run_id
-            WHERE c.asset_id = ? AND (? OR r.dry_run = 0)
-            ORDER BY c.id DESC
-            LIMIT ?
+            f"""
+            {_real_tries_sql("asset_id = :asset_id")}
+            ORDER BY run_id DESC LIMIT :limit
             """,
-            (asset.asset_id, dry_run, MAX_FAILED_RUNS_IN_A_ROW),
+            {"asset_id": asset.asset_id, "limit": MAX_FAILED_RUNS_IN_A_ROW},
         ).fetchall()
         if not rows:
             return True
         checksum = rows[0]["asset_checksum"]
         if asset.checksum is not None and checksum != asset.checksum:
             return True
-        if dry_run or not rows[0]["failed"]:
+        if not rows[0]["failed"]:
             return False
         return len(rows) < MAX_FAILED_RUNS_IN_A_ROW or not all(
             row["failed"] and row["asset_checksum"] == checksum for row in rows
@@ -1362,33 +1378,31 @@ class StateStore:
     def _report_given_up(self, run_id: int) -> tuple[GivenUpAction, ...]:
         """Return what the real runs up to this one no longer try."""
         cursor = self._conn.execute(
-            """
-            WITH tries AS (
-                SELECT c.asset_id, c.run_id, c.asset_checksum,
-                    ROW_NUMBER() OVER (
-                        PARTITION BY c.asset_id ORDER BY c.id DESC
-                    ) AS age,
-                    EXISTS (
-                        SELECT 1 FROM action_runs AS a
-                        WHERE a.asset_id = c.asset_id AND a.run_id = c.run_id
-                            AND a.success = 0
-                    ) AS failed
-                FROM classification_runs AS c
-                JOIN runs AS r ON r.id = c.run_id
-                WHERE r.dry_run = 0 AND c.run_id <= :run_id
+            f"""
+            WITH tries AS ({_real_tries_sql("run_id <= :run_id")}),
+            aged AS (
+                SELECT *, ROW_NUMBER() OVER (
+                    PARTITION BY asset_id ORDER BY run_id DESC
+                ) AS age
+                FROM tries
             ),
             given_up AS (
-                SELECT asset_id, MAX(run_id) AS run_id FROM tries
+                SELECT asset_id, MAX(run_id) AS run_id FROM aged
                 WHERE age <= :limit
                 GROUP BY asset_id
                 HAVING SUM(failed) = :limit
                     AND COUNT(DISTINCT COALESCE(asset_checksum, '')) = 1
             )
-            SELECT DISTINCT a.asset_id, a.action_name, a.error_code
+            SELECT a.asset_id, a.action_name, a.error_code
             FROM action_runs AS a
             JOIN given_up AS g ON g.asset_id = a.asset_id AND g.run_id = a.run_id
             WHERE a.success = 0
-            ORDER BY a.asset_id, a.action_name
+            UNION
+            SELECT e.asset_id, 'read_asset', e.message_code
+            FROM errors AS e
+            JOIN given_up AS g ON g.asset_id = e.asset_id AND g.run_id = e.run_id
+            WHERE e.stage = 'immich'
+            ORDER BY 1, 2
             """,
             {"run_id": run_id, "limit": MAX_FAILED_RUNS_IN_A_ROW},
         )
@@ -1400,6 +1414,46 @@ class StateStore:
             )
             for row in cursor
         )
+
+
+def _real_tries_sql(condition: str) -> str:
+    """Return a query with one row per real run that tried an asset.
+
+    ``failed`` is 1 when an action failed or Immich did not deliver the asset. A
+    run that ended early because of the whole server is no try for the assets it
+    could not read.
+    """
+    return f"""
+        SELECT asset_id, run_id, asset_checksum, EXISTS (
+            SELECT 1 FROM action_runs AS a
+            WHERE a.asset_id = c.asset_id AND a.run_id = c.run_id AND a.success = 0
+        ) AS failed
+        FROM classification_runs AS c
+        WHERE {condition}
+            AND id = (
+                SELECT MAX(id) FROM classification_runs AS newest
+                WHERE newest.asset_id = c.asset_id AND newest.run_id = c.run_id
+            )
+            AND run_id IN (SELECT id FROM runs WHERE dry_run = 0)
+        UNION ALL
+        SELECT asset_id, run_id, asset_checksum, 1 AS failed
+        FROM errors AS e
+        WHERE {condition}
+            AND stage = 'immich'
+            AND id = (
+                SELECT MAX(id) FROM errors AS newest
+                WHERE newest.asset_id = e.asset_id AND newest.run_id = e.run_id
+                    AND newest.stage = 'immich'
+            )
+            AND run_id IN (
+                SELECT id FROM runs
+                WHERE dry_run = 0 AND status IN ('succeeded', 'completed_with_errors')
+            )
+            AND NOT EXISTS (
+                SELECT 1 FROM classification_runs AS c
+                WHERE c.asset_id = e.asset_id AND c.run_id = e.run_id
+            )
+    """
 
 
 def stable_hash(value: Any) -> str:
