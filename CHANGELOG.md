@@ -6,6 +6,13 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) an
 
 ## [Unreleased]
 
+## [0.0.16] - 2026-12-31
+
+### Changed
+
+- MediaRefinery itself works as before. This version only changes how the project is checked: a pull request that adds a key or a password fails, and so does one with a serious finding of the code scan.
+- The settings of the documentation no longer name a website that does not exist.
+
 ## [0.0.15] - 2026-12-26
 
 ### Changed
