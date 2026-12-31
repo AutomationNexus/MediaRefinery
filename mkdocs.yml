@@ -1,5 +1,4 @@
 site_name: MediaRefinery
-site_url: https://automationnexus.github.io/MediaRefinery/
 site_description: Local-first media triage companion for Immich with user-defined categories.
 repo_url: https://github.com/automationnexus/MediaRefinery
 repo_name: automationnexus/MediaRefinery

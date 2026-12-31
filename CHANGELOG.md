@@ -6,6 +6,15 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) an
 
 ## [Unreleased]
 
+## [0.0.16] - 2026-12-31
+
+### Changed
+
+- MediaRefinery itself works as before. This version only changes how the project is checked: a pull request that adds a key or a password fails, and so does one with a serious finding of the code scan.
+- The settings of the documentation no longer name a website that does not exist.
+
+## [0.0.15] - 2026-12-26
+
 ### Changed
 
 - One threshold now decides whether a policy applies and whether a result needs a review: `threshold` in the policy, else in the category, else what the model catalog recommends for the active model, else `0.5`. Before, a policy applied at any confidence, and the recommendation of the catalog was not used. Command-line scans follow the same rule with the threshold of the policy or `0.5`, so they now leave unsure results alone.
