@@ -30,6 +30,9 @@ jobs:
       runner-labels: '["ubuntu-24.04"]'
       heavy-runner-labels: '["ubuntu-24.04"]'
       frontend-runner-labels: '["ubuntu-24.04"]'
+      # A pull request fails when one of its new commits adds a key or a password.
+      # A harmless hit goes into `.gitleaksignore`, with the reason in the pull request.
+      secret-scan: true
       python-version: "3.11"
       node-version: "24"
       has-frontend: true
